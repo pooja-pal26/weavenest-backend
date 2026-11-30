@@ -117,8 +117,48 @@ const protect = async (req, res, next) => {
     }
 };
 
+/**
+ * Optional auth middleware: attaches req.user if a valid Bearer token is sent,
+ * otherwise lets guest requests continue smoothly without failing.
+ */
+const attachOptionalUser = async (req, res, next) => {
+    try {
+        let token;
+        if (req.headers.authorization) {
+            const authHeader = req.headers.authorization.trim();
+            token =
+                authHeader.startsWith("Bearer ") || authHeader.startsWith("bearer ")
+                    ? authHeader.split(" ")[1]
+                    : authHeader;
+        } else if (req.headers.cookie) {
+            const match = req.headers.cookie.match(/(?:^|;\s*)weavenest_token=([^;]+)/);
+            if (match && match[1]) {
+                token = decodeURIComponent(match[1]);
+            }
+        }
+
+        if (!token) return next();
+
+        const secret = process.env.JWT_SECRET || "weavenest_super_secret_jwt_key_2026_production";
+        const decoded = jwtLib
+            ? jwtLib.verify(token, secret)
+            : verifyTokenNative(token, secret);
+
+        const user = await User.findByPk(decoded.user_id, {
+            attributes: { exclude: ["password_hash"] },
+        });
+        if (user && user.is_active) {
+            req.user = user;
+        }
+    } catch {
+        // Ignore invalid/expired token for optional guest-capable endpoints
+    }
+    return next();
+};
+
 module.exports = {
     protect,
+    attachOptionalUser,
     isAdmin,
     authorizeRoles,
 };

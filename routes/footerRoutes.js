@@ -1,5 +1,7 @@
 const express = require("express");
 const router = express.Router();
+const { protect } = require("../middleware/authMiddleware");
+const { isAdmin } = require("../middleware/roleMiddleware");
 
 const {
   getAllFooterConfigs,
@@ -13,8 +15,8 @@ const {
 router.get("/", getAllFooterConfigs);
 router.get("/active", getActiveFooterConfig);
 router.get("/:id", getFooterConfigById);
-router.post("/", createFooterConfig);
-router.put("/:id", updateFooterConfig);
-router.delete("/:id", deleteFooterConfig);
+router.post("/", protect, isAdmin, createFooterConfig);
+router.put("/:id", protect, isAdmin, updateFooterConfig);
+router.delete("/:id", protect, isAdmin, deleteFooterConfig);
 
 module.exports = router;

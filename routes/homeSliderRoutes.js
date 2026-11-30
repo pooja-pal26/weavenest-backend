@@ -1,5 +1,7 @@
 const express = require("express");
 const router = express.Router();
+const { protect } = require("../middleware/authMiddleware");
+const { isAdmin } = require("../middleware/roleMiddleware");
 
 const {
   getAllHomeSliders,
@@ -11,8 +13,8 @@ const {
 
 router.get("/", getAllHomeSliders);
 router.get("/:id", getHomeSliderById);
-router.post("/", createHomeSlider);
-router.put("/:id", updateHomeSlider);
-router.delete("/:id", deleteHomeSlider);
+router.post("/", protect, isAdmin, createHomeSlider);
+router.put("/:id", protect, isAdmin, updateHomeSlider);
+router.delete("/:id", protect, isAdmin, deleteHomeSlider);
 
 module.exports = router;

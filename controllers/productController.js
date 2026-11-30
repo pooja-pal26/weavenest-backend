@@ -251,6 +251,7 @@ const createProduct = async (req, res) => {
             price,
             discount_price,
             stock_quantity,
+            image_url,
             is_active,
         } = req.body;
 
@@ -270,7 +271,7 @@ const createProduct = async (req, res) => {
             });
         }
 
-        if (discount_price !== undefined && discount_price !== null) {
+        if (discount_price !== undefined && discount_price !== null && discount_price !== "") {
             const numericDiscount = Number(discount_price);
             if (isNaN(numericDiscount) || numericDiscount < 0) {
                 return res.status(400).json({
@@ -338,10 +339,20 @@ const createProduct = async (req, res) => {
             featured_order: featured_order !== undefined ? parseInt(featured_order, 10) : 0,
             sku: sku.trim().toUpperCase(),
             price: numericPrice,
-            discount_price: discount_price !== undefined ? Number(discount_price) : null,
+            discount_price: discount_price !== undefined && discount_price !== null && discount_price !== "" ? Number(discount_price) : null,
             stock_quantity: stock_quantity !== undefined ? parseInt(stock_quantity, 10) : 0,
             is_active: is_active ?? true,
         });
+
+        if (image_url && String(image_url).trim()) {
+            await ProductImage.create({
+                product_id: newProduct.product_id,
+                image_url: String(image_url).trim(),
+                alt_text: newProduct.product_name,
+                display_order: 1,
+                is_primary: true,
+            });
+        }
 
         const populatedProduct = await Product.findByPk(newProduct.product_id, {
             include: productSummaryIncludes,
@@ -422,12 +433,20 @@ const updateProduct = async (req, res) => {
             price,
             discount_price,
             stock_quantity,
+            image_url,
             is_active,
         } = req.body;
 
         // Price validation
         const targetPrice = price !== undefined ? Number(price) : Number(product.price);
-        const targetDiscount = discount_price !== undefined ? Number(discount_price) : (product.discount_price ? Number(product.discount_price) : null);
+        const targetDiscount =
+            discount_price !== undefined
+                ? discount_price === "" || discount_price === null
+                    ? null
+                    : Number(discount_price)
+                : product.discount_price !== null && product.discount_price !== undefined
+                    ? Number(product.discount_price)
+                    : null;
 
         if (price !== undefined && (isNaN(targetPrice) || targetPrice < 0)) {
             return res.status(400).json({
@@ -512,6 +531,26 @@ const updateProduct = async (req, res) => {
             stock_quantity: stock_quantity !== undefined ? parseInt(stock_quantity, 10) : product.stock_quantity,
             is_active: is_active !== undefined ? is_active : product.is_active,
         });
+
+        if (image_url !== undefined) {
+            const cleanUrl = image_url ? String(image_url).trim() : "";
+            const existingPrimary = await ProductImage.findOne({
+                where: { product_id: product.product_id, is_primary: true },
+            });
+            if (cleanUrl) {
+                if (existingPrimary) {
+                    await existingPrimary.update({ image_url: cleanUrl });
+                } else {
+                    await ProductImage.create({
+                        product_id: product.product_id,
+                        image_url: cleanUrl,
+                        alt_text: product.product_name,
+                        display_order: 1,
+                        is_primary: true,
+                    });
+                }
+            }
+        }
 
         const updatedProduct = await Product.findByPk(id, {
             include: productSummaryIncludes,

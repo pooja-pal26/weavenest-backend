@@ -1,5 +1,7 @@
 const express = require("express");
 const router = express.Router();
+const { protect } = require("../middleware/authMiddleware");
+const { isAdmin } = require("../middleware/roleMiddleware");
 
 const {
     getAllUsers,
@@ -10,22 +12,11 @@ const {
     deleteAllUsers,
 } = require("../controllers/userController");
 
-// GET all users
-router.get("/", getAllUsers);
-
-// GET user by ID
-router.get("/:id", getUserById);
-
-// POST create user
-router.post("/", createUser);
-
-// PUT update user by ID
-router.put("/:id", updateUser);
-
-// DELETE user by ID
-router.delete("/:id", deleteUser);
-
-// DELETE all users
-router.delete("/", deleteAllUsers);
+router.get("/", protect, isAdmin, getAllUsers);
+router.get("/:id", protect, isAdmin, getUserById);
+router.post("/", protect, isAdmin, createUser);
+router.put("/:id", protect, isAdmin, updateUser);
+router.delete("/:id", protect, isAdmin, deleteUser);
+router.delete("/", protect, isAdmin, deleteAllUsers);
 
 module.exports = router;

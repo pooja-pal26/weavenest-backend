@@ -1,5 +1,7 @@
 const express = require("express");
 const router = express.Router();
+const { protect } = require("../middleware/authMiddleware");
+const { isAdmin } = require("../middleware/roleMiddleware");
 
 const {
   getAllSubscribers,
@@ -7,8 +9,8 @@ const {
   deleteSubscriber,
 } = require("../controllers/newsletterController");
 
-router.get("/", getAllSubscribers);
 router.post("/", subscribeNewsletter);
-router.delete("/:id", deleteSubscriber);
+router.get("/", protect, isAdmin, getAllSubscribers);
+router.delete("/:id", protect, isAdmin, deleteSubscriber);
 
 module.exports = router;

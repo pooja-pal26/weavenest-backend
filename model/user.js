@@ -40,6 +40,19 @@ const User = sequelize.define(
       allowNull: false,
       defaultValue: true,
     },
+    is_email_verified: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
+    email_verification_code: {
+      type: DataTypes.STRING(12),
+      allowNull: true,
+    },
+    email_verification_expires: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
     created_at: {
       type: DataTypes.DATE,
       allowNull: false,

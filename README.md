@@ -35,7 +35,6 @@ Server: `http://localhost:5000`
 npm run migrate
 ```
 
-
 [GitHub](https://github.com/pooja-pal26)
 
 ## License

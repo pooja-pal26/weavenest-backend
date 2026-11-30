@@ -1,5 +1,7 @@
 const express = require("express");
 const router = express.Router();
+const { protect } = require("../middleware/authMiddleware");
+const { isAdmin } = require("../middleware/roleMiddleware");
 
 const {
     getAllBrands,
@@ -11,25 +13,12 @@ const {
     deleteAllBrands,
 } = require("../controllers/brandController");
 
-// GET all brands (supports ?is_active=true/false)
 router.get("/", getAllBrands);
-
-// GET single brand by ID (includes its products)
 router.get("/:id", getBrandById);
-
-// POST create a new brand
-router.post("/", createBrand);
-
-// PUT update brand by ID
-router.put("/:id", updateBrand);
-
-// PATCH toggle brand active/inactive status
-router.patch("/:id/status", toggleBrandStatus);
-
-// DELETE brand by ID
-router.delete("/:id", deleteBrand);
-
-// DELETE all brands
-router.delete("/", deleteAllBrands);
+router.post("/", protect, isAdmin, createBrand);
+router.put("/:id", protect, isAdmin, updateBrand);
+router.patch("/:id/status", protect, isAdmin, toggleBrandStatus);
+router.delete("/:id", protect, isAdmin, deleteBrand);
+router.delete("/", protect, isAdmin, deleteAllBrands);
 
 module.exports = router;

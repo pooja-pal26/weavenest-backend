@@ -12,11 +12,15 @@ const CartItem = sequelize.define(
     },
     user_id: {
       type: DataTypes.BIGINT,
-      allowNull: false,
+      allowNull: true,
       references: {
         model: "users",
         key: "user_id",
       },
+    },
+    session_id: {
+      type: DataTypes.STRING(120),
+      allowNull: true,
     },
     product_id: {
       type: DataTypes.BIGINT,
@@ -36,22 +40,15 @@ const CartItem = sequelize.define(
       allowNull: false,
       defaultValue: DataTypes.NOW,
     },
-    updated_at: {
-      type: DataTypes.DATE,
-      allowNull: false,
-      defaultValue: DataTypes.NOW,
-    },
   },
   {
     tableName: "cart_items",
     timestamps: true,
     createdAt: "added_at",
-    updatedAt: "updated_at",
+    updatedAt: false,
     indexes: [
-      {
-        unique: true,
-        fields: ["user_id", "product_id"],
-      },
+      { fields: ["user_id"] },
+      { fields: ["session_id"] },
     ],
   }
 );

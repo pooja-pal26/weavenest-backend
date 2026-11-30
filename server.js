@@ -25,11 +25,13 @@ const productVariantRoutes = require("./routes/productVariantRoutes");
 const cartRoutes = require("./routes/cartRoutes");
 const wishlistRoutes = require("./routes/wishlistRoutes");
 const orderRoutes = require("./routes/orderRoutes");
+const checkoutRoutes = require("./routes/checkoutRoutes");
 const reviewRoutes = require("./routes/reviewRoutes");
 const bannerRoutes = require("./routes/bannerRoutes");
 const homeSliderRoutes = require("./routes/homeSliderRoutes");
 const occasionRoutes = require("./routes/occasionRoutes");
 const footerRoutes = require("./routes/footerRoutes");
+const siteConfigRoutes = require("./routes/siteConfigRoutes");
 const newsletterRoutes = require("./routes/newsletterRoutes");
 const blogRoutes = require("./routes/blogRoutes");
 const uploadRoutes = require("./routes/uploadRoutes");
@@ -86,10 +88,11 @@ app.use("/api/sizes", sizeRoutes);
 app.use("/api", productImageRoutes);
 app.use("/api", productVariantRoutes);
 
-// 4. Commerce (Cart, Wishlist, Orders)
+// 4. Commerce (Cart, Wishlist, Orders, Checkout)
 app.use("/api/cart", cartRoutes);
 app.use("/api/wishlist", wishlistRoutes);
 app.use("/api/orders", orderRoutes);
+app.use("/api/checkout", checkoutRoutes);
 
 // 5. Content (Reviews, Banners, Home Sliders, Occasions, Footer, Newsletter, Blogs)
 app.use("/api/reviews", reviewRoutes);
@@ -97,6 +100,7 @@ app.use("/api/banners", bannerRoutes);
 app.use("/api/home-sliders", homeSliderRoutes);
 app.use("/api/occasions", occasionRoutes);
 app.use("/api/footer", footerRoutes);
+app.use("/api/site-config", siteConfigRoutes);
 app.use("/api/newsletter", newsletterRoutes);
 app.use("/api/blogs", blogRoutes);
 

@@ -18,9 +18,17 @@ const Address = sequelize.define(
         key: "user_id",
       },
     },
+    full_name: {
+      type: DataTypes.STRING(120),
+      allowNull: true,
+    },
+    phone: {
+      type: DataTypes.STRING(20),
+      allowNull: true,
+    },
     country_id: {
       type: DataTypes.BIGINT,
-      allowNull: false,
+      allowNull: true,
       references: {
         model: "countries",
         key: "country_id",
@@ -28,7 +36,7 @@ const Address = sequelize.define(
     },
     state_id: {
       type: DataTypes.BIGINT,
-      allowNull: false,
+      allowNull: true,
       references: {
         model: "states",
         key: "state_id",
@@ -36,11 +44,24 @@ const Address = sequelize.define(
     },
     city_id: {
       type: DataTypes.BIGINT,
-      allowNull: false,
+      allowNull: true,
       references: {
         model: "cities",
         key: "city_id",
       },
+    },
+    city_name: {
+      type: DataTypes.STRING(100),
+      allowNull: true,
+    },
+    state_name: {
+      type: DataTypes.STRING(100),
+      allowNull: true,
+    },
+    country_name: {
+      type: DataTypes.STRING(100),
+      allowNull: true,
+      defaultValue: "India",
     },
     address_line1: {
       type: DataTypes.STRING(255),
@@ -58,6 +79,23 @@ const Address = sequelize.define(
       type: DataTypes.STRING(20),
       allowNull: true,
       defaultValue: "shipping",
+    },
+    address_label: {
+      type: DataTypes.STRING(30),
+      allowNull: true,
+      defaultValue: "Home",
+    },
+    latitude: {
+      type: DataTypes.DECIMAL(10, 7),
+      allowNull: true,
+    },
+    longitude: {
+      type: DataTypes.DECIMAL(10, 7),
+      allowNull: true,
+    },
+    formatted_location: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
     },
     is_default: {
       type: DataTypes.BOOLEAN,

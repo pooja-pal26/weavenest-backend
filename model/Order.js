@@ -55,6 +55,26 @@ const Order = sequelize.define(
       type: DataTypes.TEXT,
       allowNull: false,
     },
+    shipping_address_id: {
+      type: DataTypes.BIGINT,
+      allowNull: true,
+      references: {
+        model: "addresses",
+        key: "address_id",
+      },
+    },
+    shipping_latitude: {
+      type: DataTypes.DECIMAL(10, 7),
+      allowNull: true,
+    },
+    shipping_longitude: {
+      type: DataTypes.DECIMAL(10, 7),
+      allowNull: true,
+    },
+    billing_address: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
     payment_method: {
       type: DataTypes.STRING(50),
       allowNull: true,

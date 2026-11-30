@@ -78,7 +78,7 @@ const getCategoryById = async (req, res) => {
 // POST - Create a new category
 const createCategory = async (req, res) => {
     try {
-        const { category_name, description, is_active } = req.body;
+        const { category_name, description, image_url, is_active } = req.body;
 
         if (!category_name || typeof category_name !== "string" || !category_name.trim()) {
             return res.status(400).json({
@@ -102,6 +102,7 @@ const createCategory = async (req, res) => {
         const newCategory = await Category.create({
             category_name: category_name.trim(),
             description: description ? description.trim() : null,
+            image_url: image_url ? String(image_url).trim() : null,
             is_active: is_active ?? true,
         });
 
@@ -148,7 +149,7 @@ const updateCategory = async (req, res) => {
             });
         }
 
-        const { category_name, description, is_active } = req.body;
+        const { category_name, description, image_url, is_active } = req.body;
 
         // If category_name is being changed, check for duplicates
         if (category_name && category_name.trim() !== category.category_name) {
@@ -166,6 +167,7 @@ const updateCategory = async (req, res) => {
         await category.update({
             category_name: category_name !== undefined ? category_name.trim() : category.category_name,
             description: description !== undefined ? (description ? description.trim() : null) : category.description,
+            image_url: image_url !== undefined ? (image_url ? String(image_url).trim() : null) : category.image_url,
             is_active: is_active !== undefined ? is_active : category.is_active,
         });
 

@@ -1,6 +1,8 @@
 const express = require("express");
 const router = express.Router();
 const upload = require("../middleware/uploadMiddleware");
+const { protect } = require("../middleware/authMiddleware");
+const { isAdmin } = require("../middleware/roleMiddleware");
 
 const {
     getAllImages,
@@ -14,17 +16,17 @@ const {
     deleteProductImagesByProduct,
 } = require("../controllers/productImageController");
 
-// Product-specific gallery
+// Public product gallery reads
 router.get("/products/:productId/images", getProductImages);
-router.post("/products/:productId/images", upload.single("image"), addProductImage);
-router.delete("/products/:productId/images", deleteProductImagesByProduct);
-
-// Global & ID-specific image routes
 router.get("/images", getAllImages);
 router.get("/images/:id", getImageById);
-router.put("/images/:id", updateProductImage);
-router.patch("/images/:id/primary", setPrimaryImage);
-router.delete("/images/:id", deleteProductImage);
-router.delete("/images", deleteAllImages);
+
+// Admin-protected product image mutations
+router.post("/products/:productId/images", protect, isAdmin, upload.single("image"), addProductImage);
+router.delete("/products/:productId/images", protect, isAdmin, deleteProductImagesByProduct);
+router.put("/images/:id", protect, isAdmin, updateProductImage);
+router.patch("/images/:id/primary", protect, isAdmin, setPrimaryImage);
+router.delete("/images/:id", protect, isAdmin, deleteProductImage);
+router.delete("/images", protect, isAdmin, deleteAllImages);
 
 module.exports = router;

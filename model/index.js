@@ -23,8 +23,10 @@ const Banner = require("./Banner");
 const HomeSlider = require("./HomeSlider");
 const Occasion = require("./Occasion");
 const FooterConfig = require("./FooterConfig");
+const SiteConfig = require("./SiteConfig");
 const NewsletterSubscriber = require("./NewsletterSubscriber");
 const Blog = require("./Blog");
+const CheckoutConfig = require("./CheckoutConfig");
 
 // ==========================================
 // Define Model Associations
@@ -88,6 +90,9 @@ ProductImage.belongsTo(Product, { foreignKey: "product_id", as: "product" });
 Order.hasMany(OrderItem, { foreignKey: "order_id", as: "items", onDelete: "CASCADE" });
 OrderItem.belongsTo(Order, { foreignKey: "order_id", as: "order" });
 
+Address.hasMany(Order, { foreignKey: "shipping_address_id", as: "orders" });
+Order.belongsTo(Address, { foreignKey: "shipping_address_id", as: "addressRecord" });
+
 Product.hasMany(OrderItem, { foreignKey: "product_id", as: "orderItems" });
 OrderItem.belongsTo(Product, { foreignKey: "product_id", as: "product" });
 
@@ -126,8 +131,10 @@ module.exports = {
   HomeSlider,
   Occasion,
   FooterConfig,
+  SiteConfig,
   NewsletterSubscriber,
   Blog,
+  CheckoutConfig,
 };
 
 

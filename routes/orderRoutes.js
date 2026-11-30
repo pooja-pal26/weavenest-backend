@@ -1,5 +1,7 @@
 const express = require("express");
 const router = express.Router();
+const { protect } = require("../middleware/authMiddleware");
+const { isAdmin } = require("../middleware/roleMiddleware");
 
 const {
     getAllOrders,
@@ -13,31 +15,15 @@ const {
     deleteAllOrders,
 } = require("../controllers/orderController");
 
-// GET all orders
-router.get("/", getAllOrders);
-
-// GET orders for a specific user
 router.get("/user/:userId", getUserOrders);
-
-// GET single order by ID
+router.post("/", createOrder);
 router.get("/:id", getOrderById);
 
-// POST create a new order (Checkout)
-router.post("/", createOrder);
-
-// PUT update order by ID
-router.put("/:id", updateOrder);
-
-// PATCH update fulfillment status
-router.patch("/:id/status", updateOrderStatus);
-
-// PATCH update payment status
-router.patch("/:id/payment-status", updatePaymentStatus);
-
-// DELETE order by ID
-router.delete("/:id", deleteOrder);
-
-// DELETE all orders
-router.delete("/", deleteAllOrders);
+router.get("/", protect, isAdmin, getAllOrders);
+router.put("/:id", protect, isAdmin, updateOrder);
+router.patch("/:id/status", protect, isAdmin, updateOrderStatus);
+router.patch("/:id/payment-status", protect, isAdmin, updatePaymentStatus);
+router.delete("/:id", protect, isAdmin, deleteOrder);
+router.delete("/", protect, isAdmin, deleteAllOrders);
 
 module.exports = router;

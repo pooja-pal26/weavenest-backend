@@ -1,5 +1,5 @@
 require("dotenv").config();
-const { sequelize } = require("./model");
+const { sequelize, CheckoutConfig } = require("./model");
 
 /**
  * WeaveNest Database Migration Script
@@ -37,6 +37,44 @@ const runMigration = async () => {
     } else {
       console.log("Synchronizing schema changes (alter: true)...");
       await sequelize.sync({ alter: true });
+      await sequelize.query(`
+        ALTER TABLE addresses
+          ALTER COLUMN country_id DROP NOT NULL,
+          ALTER COLUMN state_id DROP NOT NULL,
+          ALTER COLUMN city_id DROP NOT NULL;
+      `).catch(() => {});
+
+      const existingCfg = await CheckoutConfig.findOne({ where: { is_active: true } });
+      const defaultAddressTypes = [
+        { code: "HOME", short_label: "HOME", label: "Home (All day delivery)", is_active: true },
+        { code: "WORK", short_label: "WORK", label: "Work (10 AM - 5 PM)", is_active: true },
+        { code: "OTHER", short_label: "OTHER", label: "Other (Relative / Friend / Studio)", is_active: true },
+      ];
+      if (!existingCfg) {
+        await CheckoutConfig.create({
+          checkout_title: "Checkout",
+          currency_code: "INR",
+          currency_symbol: "₹",
+          free_shipping_threshold: 1999,
+          standard_shipping_fee: 120,
+          secure_payment_note: "100% Secure Encrypted Payments",
+          payment_methods: [
+            { id: "upi", code: "UPI", label: "UPI / QR", description: "Pay via any UPI app", is_active: true },
+            { id: "cards", code: "CARD", label: "Cards (Credit / Debit)", description: "Visa, Mastercard, RuPay", is_active: true },
+            { id: "netbanking", code: "NETBANKING", label: "Net Banking", description: "All major Indian banks", is_active: true },
+            { id: "cod", code: "COD", label: "Cash on Delivery", description: "Pay when your weave arrives", is_active: true },
+          ],
+          address_types: defaultAddressTypes,
+          is_active: true,
+        });
+        console.log("Seeded initial checkout_configs row in PostgreSQL.");
+      } else {
+        const types = Array.isArray(existingCfg.address_types) ? existingCfg.address_types : [];
+        if (!types.some((t) => String(t.code).toUpperCase() === "OTHER")) {
+          await existingCfg.update({ address_types: defaultAddressTypes });
+          console.log("Updated checkout_configs address_types to include Home, Work, Other.");
+        }
+      }
     }
 
     // List all registered models

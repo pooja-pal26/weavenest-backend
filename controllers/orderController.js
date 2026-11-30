@@ -1,4 +1,14 @@
-const { sequelize, Order, OrderItem, Product, User, CartItem, ProductImage } = require("../model");
+const {
+    sequelize,
+    Order,
+    OrderItem,
+    Product,
+    User,
+    Address,
+    CartItem,
+    ProductImage,
+    CheckoutConfig,
+} = require("../model");
 
 // Common order include
 const orderIncludes = [
@@ -6,6 +16,26 @@ const orderIncludes = [
         model: User,
         as: "user",
         attributes: ["user_id", "full_name", "email", "phone"],
+    },
+    {
+        model: Address,
+        as: "addressRecord",
+        required: false,
+        attributes: [
+            "address_id",
+            "full_name",
+            "phone",
+            "address_line1",
+            "address_line2",
+            "city_name",
+            "state_name",
+            "country_name",
+            "postal_code",
+            "address_label",
+            "latitude",
+            "longitude",
+            "formatted_location",
+        ],
     },
     {
         model: OrderItem,
@@ -111,6 +141,10 @@ const createOrder = async (req, res) => {
         const {
             user_id,
             shipping_address,
+            shipping_address_id,
+            shipping_latitude,
+            shipping_longitude,
+            billing_address,
             payment_method,
             shipping_charge = 0,
             discount_amount = 0,
@@ -140,35 +174,93 @@ const createOrder = async (req, res) => {
                 });
             }
 
-            if (product.stock_quantity < item.quantity) {
+            const itemQty = 1;
+            if (product.stock_quantity < itemQty) {
                 await transaction.rollback();
                 return res.status(400).json({
                     success: false,
-                    message: `Insufficient stock for product '${product.product_name}'. Requested: ${item.quantity}, Available: ${product.stock_quantity}`,
+                    message: `Insufficient stock for product '${product.product_name}'. Requested: ${itemQty}, Available: ${product.stock_quantity}`,
                 });
             }
 
             const unitPrice = Number(product.discount_price ?? product.price);
-            const itemTotal = unitPrice * item.quantity;
+            const itemTotal = unitPrice * itemQty;
             subtotal += itemTotal;
 
             orderItemsToCreate.push({
                 product_id: product.product_id,
-                quantity: item.quantity,
+                quantity: itemQty,
                 unit_price: unitPrice,
                 discount_amount: 0,
                 total_price: itemTotal,
             });
 
-            // Decrement stock
+            // Decrement common product stock
             await product.update(
-                { stock_quantity: product.stock_quantity - item.quantity },
+                { stock_quantity: product.stock_quantity - itemQty },
                 { transaction }
             );
         }
 
-        const totalAmount = Math.max(0, subtotal + Number(shipping_charge) - Number(discount_amount));
+        const checkoutCfg = await CheckoutConfig.findOne({
+            where: { is_active: true },
+            order: [["updated_at", "DESC"], ["config_id", "ASC"]],
+            transaction,
+        });
+
+        const freeShippingThreshold = checkoutCfg ? Number(checkoutCfg.free_shipping_threshold || 0) : 0;
+        const standardShippingFee = checkoutCfg ? Number(checkoutCfg.standard_shipping_fee || 0) : 0;
+        const computedShipping =
+            checkoutCfg
+                ? (subtotal >= freeShippingThreshold ? 0 : standardShippingFee)
+                : Number(shipping_charge || 0);
+
+        const activePaymentLabels = Array.isArray(checkoutCfg?.payment_methods)
+            ? checkoutCfg.payment_methods
+                  .filter((m) => m && m.is_active !== false)
+                  .map((m) => m.label || m.code || m.id)
+                  .filter(Boolean)
+            : [];
+        const resolvedPaymentMethod =
+            (payment_method && String(payment_method).trim()) ||
+            activePaymentLabels[0] ||
+            null;
+
+        const totalAmount = Math.max(0, subtotal + computedShipping - Number(discount_amount));
         const orderNumber = generateOrderNumber();
+
+        let linkedAddressId =
+            shipping_address_id && /^[1-9]\d*$/.test(String(shipping_address_id))
+                ? Number(shipping_address_id)
+                : null;
+        let resolvedLat =
+            shipping_latitude !== undefined &&
+            shipping_latitude !== null &&
+            shipping_latitude !== "" &&
+            Number.isFinite(Number(shipping_latitude))
+                ? Number(shipping_latitude)
+                : null;
+        let resolvedLng =
+            shipping_longitude !== undefined &&
+            shipping_longitude !== null &&
+            shipping_longitude !== "" &&
+            Number.isFinite(Number(shipping_longitude))
+                ? Number(shipping_longitude)
+                : null;
+
+        if (linkedAddressId) {
+            const addrRow = await Address.findByPk(linkedAddressId, { transaction });
+            if (!addrRow) {
+                linkedAddressId = null;
+            } else {
+                if (resolvedLat === null && addrRow.latitude !== null) {
+                    resolvedLat = Number(addrRow.latitude);
+                }
+                if (resolvedLng === null && addrRow.longitude !== null) {
+                    resolvedLng = Number(addrRow.longitude);
+                }
+            }
+        }
 
         // Create Order
         const newOrder = await Order.create(
@@ -178,11 +270,15 @@ const createOrder = async (req, res) => {
                 order_status: "pending",
                 payment_status: "pending",
                 subtotal: Number(subtotal.toFixed(2)),
-                shipping_charge: Number(Number(shipping_charge).toFixed(2)),
+                shipping_charge: Number(computedShipping.toFixed(2)),
                 discount_amount: Number(Number(discount_amount).toFixed(2)),
                 total_amount: Number(totalAmount.toFixed(2)),
                 shipping_address,
-                payment_method: payment_method || "COD",
+                shipping_address_id: linkedAddressId,
+                shipping_latitude: resolvedLat,
+                shipping_longitude: resolvedLng,
+                billing_address: billing_address ? String(billing_address).trim() : shipping_address,
+                payment_method: resolvedPaymentMethod,
             },
             { transaction }
         );
@@ -194,7 +290,7 @@ const createOrder = async (req, res) => {
         }));
         await OrderItem.bulkCreate(itemsWithOrderId, { transaction });
 
-        // Optionally clear user's cart
+        // Optionally clear user's cart items
         if (clear_cart) {
             await CartItem.destroy({ where: { user_id }, transaction });
         }

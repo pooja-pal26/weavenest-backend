@@ -1,5 +1,7 @@
 const express = require("express");
 const router = express.Router();
+const { protect } = require("../middleware/authMiddleware");
+const { isAdmin } = require("../middleware/roleMiddleware");
 
 const {
   getAllOccasions,
@@ -11,8 +13,8 @@ const {
 
 router.get("/", getAllOccasions);
 router.get("/:id", getOccasionById);
-router.post("/", createOccasion);
-router.put("/:id", updateOccasion);
-router.delete("/:id", deleteOccasion);
+router.post("/", protect, isAdmin, createOccasion);
+router.put("/:id", protect, isAdmin, updateOccasion);
+router.delete("/:id", protect, isAdmin, deleteOccasion);
 
 module.exports = router;

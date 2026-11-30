@@ -1,5 +1,7 @@
 const express = require("express");
 const router = express.Router();
+const { protect } = require("../middleware/authMiddleware");
+const { isAdmin } = require("../middleware/roleMiddleware");
 
 const {
     getAllCategories,
@@ -11,25 +13,15 @@ const {
     deleteAllCategories,
 } = require("../controllers/categoryController");
 
-// GET all categories (supports ?is_active=true/false)
+// Public storefront category reads
 router.get("/", getAllCategories);
-
-// GET single category by ID (includes its products)
 router.get("/:id", getCategoryById);
 
-// POST create a new category
-router.post("/", createCategory);
-
-// PUT update category by ID
-router.put("/:id", updateCategory);
-
-// PATCH toggle category active/inactive status
-router.patch("/:id/status", toggleCategoryStatus);
-
-// DELETE category by ID
-router.delete("/:id", deleteCategory);
-
-// DELETE all categories
-router.delete("/", deleteAllCategories);
+// Admin-protected category mutations
+router.post("/", protect, isAdmin, createCategory);
+router.put("/:id", protect, isAdmin, updateCategory);
+router.patch("/:id/status", protect, isAdmin, toggleCategoryStatus);
+router.delete("/:id", protect, isAdmin, deleteCategory);
+router.delete("/", protect, isAdmin, deleteAllCategories);
 
 module.exports = router;

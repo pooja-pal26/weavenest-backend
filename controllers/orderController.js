@@ -1,3 +1,4 @@
+const { Op } = require("sequelize");
 const {
     sequelize,
     Order,
@@ -9,6 +10,52 @@ const {
     ProductImage,
     CheckoutConfig,
 } = require("../model");
+
+const STATUS_TRACKING_META = {
+    pending: {
+        title: "Order Placed",
+        location: "WeaveNest Studio",
+        note: "Your handcrafted weave order has been received and confirmed.",
+    },
+    processing: {
+        title: "Packed & Quality Checked",
+        location: "WeaveNest Loom Hub",
+        note: "Your weave passed quality inspection and is packed in protective muslin.",
+    },
+    shipped: {
+        title: "Shipped / In Transit",
+        location: "Regional Dispatch Hub",
+        note: "Your package has been handed over to our courier partner.",
+    },
+    delivered: {
+        title: "Delivered",
+        location: "Recipient Address",
+        note: "Your order has been delivered.",
+    },
+    cancelled: {
+        title: "Order Cancelled",
+        location: "WeaveNest Support",
+        note: "This order was cancelled.",
+    },
+};
+
+function buildTrackingCheckpoint(status, { location, note, title } = {}) {
+    const key = String(status || "pending").trim().toLowerCase();
+    const defaults = STATUS_TRACKING_META[key] || STATUS_TRACKING_META.pending;
+    return {
+        status: key,
+        title: title ? String(title).trim() : defaults.title,
+        location: location ? String(location).trim() : defaults.location,
+        note: note ? String(note).trim() : defaults.note,
+        timestamp: new Date().toISOString(),
+    };
+}
+
+function defaultEstimatedDeliveryDate(fromDate = new Date()) {
+    const dt = new Date(fromDate);
+    dt.setDate(dt.getDate() + 5);
+    return dt.toISOString().slice(0, 10);
+}
 
 // Common order include
 const orderIncludes = [
@@ -248,6 +295,32 @@ const createOrder = async (req, res) => {
                 ? Number(shipping_longitude)
                 : null;
 
+        if (!linkedAddressId && user_id) {
+            const userAddresses = await Address.findAll({
+                where: { user_id },
+                order: [["is_default", "DESC"], ["address_id", "DESC"]],
+                transaction,
+            });
+            const normalizedShip = String(shipping_address || "").toLowerCase();
+            const matchedAddr =
+                userAddresses.find(
+                    (a) =>
+                        a.postal_code &&
+                        normalizedShip.includes(String(a.postal_code).trim().toLowerCase()) &&
+                        a.address_line1 &&
+                        normalizedShip.includes(String(a.address_line1).trim().toLowerCase())
+                ) ||
+                userAddresses.find(
+                    (a) =>
+                        a.postal_code &&
+                        normalizedShip.includes(String(a.postal_code).trim().toLowerCase())
+                ) ||
+                null;
+            if (matchedAddr) {
+                linkedAddressId = matchedAddr.address_id;
+            }
+        }
+
         if (linkedAddressId) {
             const addrRow = await Address.findByPk(linkedAddressId, { transaction });
             if (!addrRow) {
@@ -263,6 +336,7 @@ const createOrder = async (req, res) => {
         }
 
         // Create Order
+        const initialCheckpoint = buildTrackingCheckpoint("pending");
         const newOrder = await Order.create(
             {
                 user_id,
@@ -279,6 +353,10 @@ const createOrder = async (req, res) => {
                 shipping_longitude: resolvedLng,
                 billing_address: billing_address ? String(billing_address).trim() : shipping_address,
                 payment_method: resolvedPaymentMethod,
+                courier_partner: "WeaveNest Express",
+                current_location: initialCheckpoint.location,
+                estimated_delivery: defaultEstimatedDeliveryDate(),
+                tracking_history: [initialCheckpoint],
             },
             { transaction }
         );
@@ -316,7 +394,7 @@ const createOrder = async (req, res) => {
 const updateOrderStatus = async (req, res) => {
     try {
         const { id } = req.params;
-        const { order_status } = req.body;
+        const { order_status, location, note } = req.body;
 
         const validStatuses = ["pending", "processing", "shipped", "delivered", "cancelled"];
         if (!order_status || !validStatuses.includes(order_status)) {
@@ -329,9 +407,171 @@ const updateOrderStatus = async (req, res) => {
         const order = await Order.findByPk(id);
         if (!order) return res.status(404).json({ success: false, message: "Order not found" });
 
-        await order.update({ order_status });
+        const existingHistory = Array.isArray(order.tracking_history) ? order.tracking_history : [];
+        const checkpoint = buildTrackingCheckpoint(order_status, { location, note });
+        await order.update({
+            order_status,
+            current_location: checkpoint.location,
+            tracking_history: [...existingHistory, checkpoint],
+        });
 
         return res.status(200).json({ success: true, message: "Order status updated successfully", data: order });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: "Internal Server Error", error: error.message });
+    }
+};
+
+// GET /api/orders/track/:orderNumber
+const trackOrderByNumber = async (req, res) => {
+    try {
+        const rawParam = String(req.params.orderNumber || "").trim();
+        if (!rawParam) {
+            return res.status(400).json({ success: false, message: "Order number is required" });
+        }
+
+        const whereClause = /^[1-9]\d*$/.test(rawParam)
+            ? { [Op.or]: [{ order_id: rawParam }, { order_number: { [Op.iLike]: rawParam } }] }
+            : { order_number: { [Op.iLike]: rawParam } };
+
+        const order = await Order.findOne({
+            where: whereClause,
+            include: [
+                {
+                    model: OrderItem,
+                    as: "items",
+                    include: [
+                        {
+                            model: Product,
+                            as: "product",
+                            attributes: ["product_id", "product_name", "sku", "color", "fabric"],
+                            include: [
+                                {
+                                    model: ProductImage,
+                                    as: "images",
+                                    where: { is_primary: true },
+                                    required: false,
+                                    attributes: ["image_url"],
+                                },
+                            ],
+                        },
+                    ],
+                },
+            ],
+        });
+
+        if (!order) {
+            return res.status(404).json({ success: false, message: `Order '${rawParam}' not found` });
+        }
+
+        const isOwnerOrAdmin =
+            req.user &&
+            (String(req.user.role || "").trim().toLowerCase() === "admin" ||
+                String(req.user.user_id) === String(order.user_id));
+
+        const history =
+            Array.isArray(order.tracking_history) && order.tracking_history.length > 0
+                ? order.tracking_history
+                : [
+                      {
+                          ...buildTrackingCheckpoint(order.order_status),
+                          timestamp: order.updated_at || order.created_at,
+                      },
+                  ];
+
+        const payload = {
+            order_id: order.order_id,
+            order_number: order.order_number,
+            order_status: order.order_status,
+            payment_status: order.payment_status,
+            payment_method: order.payment_method,
+            total_amount: order.total_amount,
+            courier_partner: order.courier_partner || "WeaveNest Express",
+            tracking_number: order.tracking_number || null,
+            current_location: order.current_location || "WeaveNest Studio",
+            estimated_delivery:
+                order.estimated_delivery || defaultEstimatedDeliveryDate(order.created_at),
+            tracking_history: history,
+            shipping_address: isOwnerOrAdmin ? order.shipping_address : null,
+            items: order.items || [],
+            created_at: order.created_at,
+            updated_at: order.updated_at,
+        };
+
+        return res.status(200).json({ success: true, data: payload });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: "Internal Server Error", error: error.message });
+    }
+};
+
+// PATCH /api/orders/:id/tracking (Admin)
+const updateOrderTracking = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const {
+            order_status,
+            courier_partner,
+            tracking_number,
+            current_location,
+            estimated_delivery,
+            note,
+        } = req.body;
+
+        const order = await Order.findByPk(id);
+        if (!order) return res.status(404).json({ success: false, message: "Order not found" });
+
+        const validStatuses = ["pending", "processing", "shipped", "delivered", "cancelled"];
+        const nextStatus = order_status || order.order_status;
+        if (!validStatuses.includes(nextStatus)) {
+            return res.status(400).json({
+                success: false,
+                message: `Invalid order_status. Must be one of: ${validStatuses.join(", ")}`,
+            });
+        }
+
+        const nextLocation =
+            current_location !== undefined
+                ? String(current_location || "").trim() || null
+                : order.current_location;
+
+        const existingHistory = Array.isArray(order.tracking_history) ? order.tracking_history : [];
+        const shouldAppendCheckpoint =
+            nextStatus !== order.order_status ||
+            (note && String(note).trim()) ||
+            (current_location !== undefined && nextLocation !== order.current_location);
+
+        const nextHistory = shouldAppendCheckpoint
+            ? [
+                  ...existingHistory,
+                  buildTrackingCheckpoint(nextStatus, {
+                      location: nextLocation,
+                      note,
+                  }),
+              ]
+            : existingHistory;
+
+        await order.update({
+            order_status: nextStatus,
+            courier_partner:
+                courier_partner !== undefined
+                    ? String(courier_partner || "").trim() || "WeaveNest Express"
+                    : order.courier_partner,
+            tracking_number:
+                tracking_number !== undefined
+                    ? String(tracking_number || "").trim() || null
+                    : order.tracking_number,
+            current_location: nextLocation,
+            estimated_delivery:
+                estimated_delivery !== undefined
+                    ? String(estimated_delivery || "").trim() || null
+                    : order.estimated_delivery,
+            tracking_history: nextHistory,
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: "Shipment tracking updated successfully",
+            data: order,
+        });
     } catch (error) {
         return res.status(500).json({ success: false, message: "Internal Server Error", error: error.message });
     }
@@ -412,9 +652,11 @@ module.exports = {
     getAllOrders,
     getUserOrders,
     getOrderById,
+    trackOrderByNumber,
     createOrder,
     updateOrder,
     updateOrderStatus,
+    updateOrderTracking,
     updatePaymentStatus,
     deleteOrder,
     deleteAllOrders,

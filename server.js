@@ -10,6 +10,7 @@ const sequelize = require("./config/database");
 // Individual Route Imports (One by One)
 // ==========================================
 const authRoutes = require("./routes/authRoutes");
+const accountRoutes = require("./routes/accountRoutes");
 const userRoutes = require("./routes/userRoutes");
 const addressRoutes = require("./routes/addressRoutes");
 const countryRoutes = require("./routes/countryRoutes");
@@ -69,6 +70,9 @@ app.get("/api/db-test", async (req, res) => {
 
 // 0. Authentication (Register, Login, Me)
 app.use("/api/auth", authRoutes);
+
+// 0.1 Customer Account (Profile, Overview, Orders, Saved UPI, Saved Cards)
+app.use("/api/account", accountRoutes);
 
 // 1. Users & Addresses
 app.use("/api/users", userRoutes);

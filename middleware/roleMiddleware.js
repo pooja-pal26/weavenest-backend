@@ -17,8 +17,10 @@ const authorizeRoles = (...allowedRoles) => {
             });
         }
 
-        // Check if user's role is in the allowed roles list
-        if (!allowedRoles.includes(req.user.role)) {
+        // Check if user's role is in the allowed roles list (case-insensitive)
+        const userRole = String(req.user.role || "").trim().toLowerCase();
+        const normalizedAllowed = allowedRoles.map((r) => String(r).trim().toLowerCase());
+        if (!normalizedAllowed.includes(userRole)) {
             return res.status(403).json({
                 success: false,
                 message: `Access denied. Role '${req.user.role}' is not authorized. Allowed role(s): ${allowedRoles.join(", ")}`,

@@ -233,7 +233,7 @@ async function buildCartSnapshot(owner, transaction) {
 
 function canAccessCartItem(req, cartItem) {
   if (!cartItem) return false;
-  if (req.user?.role === "admin") return true;
+  if (String(req.user?.role || "").trim().toLowerCase() === "admin") return true;
   if (req.user?.user_id) {
     return cartItem.user_id !== null && String(cartItem.user_id) === String(req.user.user_id);
   }

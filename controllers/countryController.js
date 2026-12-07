@@ -1,4 +1,4 @@
-const { Country, State } = require("../model");
+const { Country, State, Address } = require("../model");
 
 // GET all countries (supports ?is_active=true/false)
 const getAllCountries = async (req, res) => {
@@ -89,11 +89,15 @@ const updateCountry = async (req, res) => {
         }
 
         const { country_name, country_code, phone_code, is_active } = req.body;
+        if (country_name !== undefined && (typeof country_name !== "string" || !country_name.trim())) {
+            return res.status(400).json({ success: false, message: "country_name must be a non-empty string" });
+        }
+
         await country.update({
             country_name: country_name !== undefined ? country_name.trim() : country.country_name,
-            country_code: country_code !== undefined ? (country_code ? country_code.trim().toUpperCase() : null) : country.country_code,
-            phone_code: phone_code !== undefined ? (phone_code ? phone_code.trim() : null) : country.phone_code,
-            is_active: is_active !== undefined ? is_active : country.is_active,
+            country_code: country_code !== undefined ? (country_code ? String(country_code).trim().toUpperCase() : null) : country.country_code,
+            phone_code: phone_code !== undefined ? (phone_code ? String(phone_code).trim() : null) : country.phone_code,
+            is_active: is_active !== undefined ? Boolean(is_active) : country.is_active,
         });
 
         return res.status(200).json({ success: true, message: "Country updated successfully", data: country });
@@ -119,11 +123,14 @@ const deleteCountry = async (req, res) => {
             return res.status(404).json({ success: false, message: "Country not found" });
         }
 
-        const stateCount = await State.count({ where: { country_id: id } });
-        if (stateCount > 0) {
+        const [stateCount, addressCount] = await Promise.all([
+            State.count({ where: { country_id: id } }),
+            Address.count({ where: { country_id: id } }),
+        ]);
+        if (stateCount > 0 || addressCount > 0) {
             return res.status(409).json({
                 success: false,
-                message: `Cannot delete country because ${stateCount} states are linked to it. Delete or reassign states first.`,
+                message: `Cannot delete country because ${stateCount} states and ${addressCount} addresses are linked to it. Reassign or remove them first.`,
             });
         }
 

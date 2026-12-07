@@ -1,5 +1,20 @@
 require("dotenv").config();
-const { sequelize, Occasion, Category, Product, ProductImage } = require("./model");
+const { sequelize, Occasion, Category, Brand, Product, ProductImage } = require("./model");
+
+const DEFAULT_BRANDS = [
+  {
+    brand_name: "FabIndia Heritage",
+    description: "Handcrafted ethnic luxury wear",
+    logo_url: null,
+    is_active: true,
+  },
+  {
+    brand_name: "WeaveNest",
+    description: "Handwoven Indian heritage sarees, suits, and artisan drapes crafted for timeless celebrations.",
+    logo_url: "/uploads/brand/logo.webp",
+    is_active: true,
+  },
+];
 
 const DEFAULT_OCCASIONS = [
   {
@@ -108,6 +123,7 @@ const DEFAULT_PRODUCTS = [
   },
   {
     sku: "WN-SUIT-003",
+    brandName: "FabIndia Heritage",
     categoryName: "Suits & Sets",
     product_name: "Embroidered Suit Set",
     subtitle: "Dusty Rose Blush 3-Piece Ensemble",
@@ -220,6 +236,7 @@ const DEFAULT_PRODUCTS = [
   },
   {
     sku: "WN-SAGE-007",
+    brandName: "FabIndia Heritage",
     categoryName: "Suits & Sets",
     product_name: "Sage Chanderi Kurta Set",
     subtitle: "Muted Sage & Antique Gold Placket",
@@ -276,6 +293,7 @@ const DEFAULT_PRODUCTS = [
   },
   {
     sku: "WN-ANRK-009",
+    brandName: "FabIndia Heritage",
     categoryName: "Suits & Sets",
     product_name: "Crimson Zari Anarkali Set",
     subtitle: "Sindoor Crimson Bridal Guest Ensemble",
@@ -314,7 +332,7 @@ const DEFAULT_PRODUCTS = [
     product_type: "saree",
     collection_group: "Sarees",
     fabric: "Silk",
-    color: "Sage",
+    color: "Teal",
     occasions: ["wedding", "festive", "gifting"],
     is_featured: false,
     featured_order: 10,
@@ -360,6 +378,7 @@ const DEFAULT_PRODUCTS = [
   },
   {
     sku: "WN-CHIK-012",
+    brandName: "FabIndia Heritage",
     categoryName: "Suits & Sets",
     product_name: "Chikankari Kurta Set",
     subtitle: "Warm Ivory Lucknowi Threadwork",
@@ -398,7 +417,7 @@ const DEFAULT_PRODUCTS = [
     product_type: "saree",
     collection_group: "Sarees",
     fabric: "Banarasi",
-    color: "Sage",
+    color: "Emerald",
     occasions: ["wedding", "festive", "gifting"],
     is_featured: false,
     featured_order: 13,
@@ -430,7 +449,17 @@ async function seedCatalogData() {
       });
     }
 
-    // 2. Seed Categories idempotently
+    // 2. Seed Brands idempotently
+    const brandMap = new Map();
+    for (const br of DEFAULT_BRANDS) {
+      const [brandRecord] = await Brand.findOrCreate({
+        where: { brand_name: br.brand_name },
+        defaults: br,
+      });
+      brandMap.set(br.brand_name, brandRecord.brand_id);
+    }
+
+    // 3. Seed Categories idempotently
     const categoryMap = new Map();
     for (const cat of DEFAULT_CATEGORIES) {
       const [record] = await Category.findOrCreate({
@@ -440,16 +469,18 @@ async function seedCatalogData() {
       categoryMap.set(cat.category_name, record.category_id);
     }
 
-    // 3. Seed Curated Products + ProductImages idempotently
+    // 4. Seed Curated Products + ProductImages idempotently
     for (const item of DEFAULT_PRODUCTS) {
-      const { categoryName, images, ...productFields } = item;
+      const { categoryName, brandName, images, ...productFields } = item;
       const categoryId = categoryMap.get(categoryName);
+      const brandId = brandMap.get(brandName || "WeaveNest") ?? null;
 
       const [productRecord, created] = await Product.findOrCreate({
         where: { sku: item.sku },
         defaults: {
           ...productFields,
           category_id: categoryId,
+          brand_id: productFields.brand_id ?? brandId,
           is_active: true,
         },
       });
@@ -458,6 +489,7 @@ async function seedCatalogData() {
         await productRecord.update({
           ...productFields,
           category_id: categoryId,
+          brand_id: productRecord.brand_id ?? productFields.brand_id ?? brandId,
           is_active: true,
         });
       }

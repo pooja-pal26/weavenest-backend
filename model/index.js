@@ -27,6 +27,8 @@ const SiteConfig = require("./SiteConfig");
 const NewsletterSubscriber = require("./NewsletterSubscriber");
 const Blog = require("./Blog");
 const CheckoutConfig = require("./CheckoutConfig");
+const SavedUpi = require("./SavedUpi");
+const SavedCard = require("./SavedCard");
 
 // ==========================================
 // Define Model Associations
@@ -50,6 +52,12 @@ Review.belongsTo(User, { foreignKey: "user_id", as: "user" });
 
 User.hasMany(Blog, { foreignKey: "author_id", as: "blogs" });
 Blog.belongsTo(User, { foreignKey: "author_id", as: "author" });
+
+User.hasMany(SavedUpi, { foreignKey: "user_id", as: "savedUpis", onDelete: "CASCADE" });
+SavedUpi.belongsTo(User, { foreignKey: "user_id", as: "user" });
+
+User.hasMany(SavedCard, { foreignKey: "user_id", as: "savedCards", onDelete: "CASCADE" });
+SavedCard.belongsTo(User, { foreignKey: "user_id", as: "user" });
 
 // --- Geographic Associations ---
 Country.hasMany(State, { foreignKey: "country_id", as: "states" });
@@ -135,6 +143,8 @@ module.exports = {
   NewsletterSubscriber,
   Blog,
   CheckoutConfig,
+  SavedUpi,
+  SavedCard,
 };
 
 

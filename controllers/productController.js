@@ -42,6 +42,8 @@ const getAllProducts = async (req, res) => {
             is_featured,
             occasion,
             fabric,
+            color,
+            min_rating,
             sort,
             page = 1,
             limit = 12,
@@ -69,14 +71,32 @@ const getAllProducts = async (req, res) => {
             whereClause.fabric = { [Op.iLike]: `%${fabric.trim()}%` };
         }
 
+        // Color filter
+        if (color && color.trim()) {
+            whereClause.color = { [Op.iLike]: `%${color.trim()}%` };
+        }
+
+        // Minimum customer rating filter
+        if (min_rating && !isNaN(Number(min_rating))) {
+            whereClause.rating = { [Op.gte]: Number(min_rating) };
+        }
+
         // Category filter
         if (category_id && /^[1-9]\d*$/.test(category_id)) {
             whereClause.category_id = category_id;
         }
 
-        // Brand filter
-        if (brand_id && /^[1-9]\d*$/.test(brand_id)) {
-            whereClause.brand_id = brand_id;
+        // Brand filter (single ID or comma-separated IDs like Flipkart multi-brand facets)
+        if (brand_id && String(brand_id).trim()) {
+            const brandIds = String(brand_id)
+                .split(",")
+                .map((id) => id.trim())
+                .filter((id) => /^[1-9]\d*$/.test(id));
+            if (brandIds.length === 1) {
+                whereClause.brand_id = brandIds[0];
+            } else if (brandIds.length > 1) {
+                whereClause.brand_id = { [Op.in]: brandIds };
+            }
         }
 
         // Price range filter
@@ -90,14 +110,41 @@ const getAllProducts = async (req, res) => {
             }
         }
 
-        // Search in product_name, description, or sku
+        // Search across product attributes, matching brands, and matching categories
         if (search && search.trim()) {
             const query = `%${search.trim()}%`;
-            whereClause[Op.or] = [
+            const [matchedBrands, matchedCategories] = await Promise.all([
+                Brand.findAll({
+                    where: { brand_name: { [Op.iLike]: query } },
+                    attributes: ["brand_id"],
+                }),
+                Category.findAll({
+                    where: { category_name: { [Op.iLike]: query } },
+                    attributes: ["category_id"],
+                }),
+            ]);
+
+            const orConditions = [
                 { product_name: { [Op.iLike]: query } },
+                { subtitle: { [Op.iLike]: query } },
                 { description: { [Op.iLike]: query } },
+                { fabric: { [Op.iLike]: query } },
+                { color: { [Op.iLike]: query } },
                 { sku: { [Op.iLike]: query } },
             ];
+
+            if (matchedBrands.length > 0) {
+                orConditions.push({
+                    brand_id: { [Op.in]: matchedBrands.map((b) => b.brand_id) },
+                });
+            }
+            if (matchedCategories.length > 0) {
+                orConditions.push({
+                    category_id: { [Op.in]: matchedCategories.map((c) => c.category_id) },
+                });
+            }
+
+            whereClause[Op.or] = orConditions;
         }
 
         // Sorting options
@@ -108,6 +155,10 @@ const getAllProducts = async (req, res) => {
             order = [["price", "ASC"]];
         } else if (sort === "price_desc") {
             order = [["price", "DESC"]];
+        } else if (sort === "rating") {
+            order = [["rating", "DESC"], ["review_count", "DESC"]];
+        } else if (sort === "discount") {
+            order = [[Product.sequelize.literal("CASE WHEN discount_price IS NOT NULL AND price > 0 THEN (price - discount_price) / price ELSE 0 END"), "DESC"], ["featured_order", "ASC"]];
         } else if (sort === "name_asc") {
             order = [["product_name", "ASC"]];
         } else if (sort === "name_desc") {
@@ -124,7 +175,12 @@ const getAllProducts = async (req, res) => {
         const { count, rows: products } = await Product.findAndCountAll({
             where: whereClause,
             include: productSummaryIncludes,
-            order: [...order, [{ model: ProductImage, as: "images" }, "display_order", "ASC"]],
+            order: [
+                ...order,
+                [{ model: ProductImage, as: "images" }, "is_primary", "DESC"],
+                [{ model: ProductImage, as: "images" }, "display_order", "ASC"],
+                [{ model: ProductImage, as: "images" }, "image_id", "ASC"],
+            ],
             limit: parsedLimit,
             offset,
             distinct: true,
@@ -197,7 +253,9 @@ const getProductById = async (req, res) => {
                 },
             ],
             order: [
+                [{ model: ProductImage, as: "images" }, "is_primary", "DESC"],
                 [{ model: ProductImage, as: "images" }, "display_order", "ASC"],
+                [{ model: ProductImage, as: "images" }, "image_id", "ASC"],
             ],
         });
 
@@ -221,6 +279,52 @@ const getProductById = async (req, res) => {
             error: error.message,
         });
     }
+};
+
+const REQUIRED_PRODUCT_TEXT_FIELDS = [
+    "product_name",
+    "description",
+    "fabric",
+    "color",
+    "weave",
+    "length",
+    "care",
+    "sku",
+];
+
+const hasNonEmptyText = (value) => typeof value === "string" ? value.trim().length > 0 : Boolean(value !== undefined && value !== null && String(value).trim().length > 0);
+
+const findMissingRequiredFields = (payload) =>
+    REQUIRED_PRODUCT_TEXT_FIELDS.filter((field) => !hasNonEmptyText(payload[field]));
+
+const normalizeStringArray = (value, { lowercase = false } = {}) => {
+    if (!Array.isArray(value)) return [];
+    return value
+        .map((item) => {
+            const trimmed = String(item).trim();
+            return lowercase ? trimmed.toLowerCase() : trimmed;
+        })
+        .filter(Boolean);
+};
+
+const ensurePrimaryImageForActivation = async (productId, incomingImageUrl = undefined) => {
+    const cleanIncoming = incomingImageUrl ? String(incomingImageUrl).trim() : "";
+    if (cleanIncoming) return true;
+
+    const existingImages = await ProductImage.findAll({
+        where: { product_id: productId },
+        order: [
+            ["display_order", "ASC"],
+            ["image_id", "ASC"],
+        ],
+    });
+
+    if (existingImages.length === 0) return false;
+
+    if (!existingImages.some((img) => img.is_primary)) {
+        await existingImages[0].update({ is_primary: true });
+    }
+    return true;
 };
 
 // POST - Create a new product
@@ -256,10 +360,33 @@ const createProduct = async (req, res) => {
         } = req.body;
 
         // Validation
-        if (!category_id || !product_name || !sku || price === undefined) {
+        if (!category_id || price === undefined || price === null || price === "") {
             return res.status(400).json({
                 success: false,
-                message: "category_id, product_name, sku, and price are required",
+                message: "category_id and price are required",
+            });
+        }
+
+        const missingFields = findMissingRequiredFields(req.body);
+        if (missingFields.length > 0) {
+            return res.status(400).json({
+                success: false,
+                message: `Missing required product fields: ${missingFields.join(", ")}`,
+            });
+        }
+
+        if (product_type !== undefined && !hasNonEmptyText(product_type)) {
+            return res.status(400).json({
+                success: false,
+                message: "product_type cannot be empty",
+            });
+        }
+
+        const targetIsActive = is_active ?? true;
+        if (targetIsActive && !hasNonEmptyText(image_url)) {
+            return res.status(400).json({
+                success: false,
+                message: "Active products must include at least one valid primary image URL",
             });
         }
 
@@ -287,12 +414,14 @@ const createProduct = async (req, res) => {
             }
         }
 
+        const normalizedSku = String(sku).trim().toUpperCase();
+
         // Check if SKU already exists
-        const existingSku = await Product.findOne({ where: { sku: sku.trim() } });
+        const existingSku = await Product.findOne({ where: { sku: normalizedSku } });
         if (existingSku) {
             return res.status(409).json({
                 success: false,
-                message: `Product with SKU '${sku.trim()}' already exists`,
+                message: `Product with SKU '${normalizedSku}' already exists`,
             });
         }
 
@@ -319,32 +448,32 @@ const createProduct = async (req, res) => {
         const newProduct = await Product.create({
             category_id,
             brand_id: brand_id || null,
-            product_name: product_name.trim(),
-            subtitle: subtitle ? subtitle.trim() : null,
-            description: description ? description.trim() : null,
-            badge: badge ? badge.trim() : null,
-            product_type: product_type ? product_type.trim() : "saree",
-            collection_group: collection_group ? collection_group.trim() : null,
-            fabric: fabric ? fabric.trim() : null,
-            color: color ? color.trim() : null,
-            occasions: Array.isArray(occasions) ? occasions.map((o) => String(o).trim().toLowerCase()) : [],
-            weave: weave ? weave.trim() : null,
-            length: length ? length.trim() : null,
-            care: care ? care.trim() : null,
-            options_label: options_label ? options_label.trim() : null,
-            options: Array.isArray(options) ? options.map((o) => String(o).trim()) : [],
+            product_name: String(product_name).trim(),
+            subtitle: hasNonEmptyText(subtitle) ? String(subtitle).trim() : null,
+            description: String(description).trim(),
+            badge: hasNonEmptyText(badge) ? String(badge).trim() : null,
+            product_type: hasNonEmptyText(product_type) ? String(product_type).trim() : "saree",
+            collection_group: hasNonEmptyText(collection_group) ? String(collection_group).trim() : null,
+            fabric: String(fabric).trim(),
+            color: String(color).trim(),
+            occasions: normalizeStringArray(occasions, { lowercase: true }),
+            weave: String(weave).trim(),
+            length: String(length).trim(),
+            care: String(care).trim(),
+            options_label: hasNonEmptyText(options_label) ? String(options_label).trim() : null,
+            options: normalizeStringArray(options),
             rating: rating !== undefined ? Number(rating) : 4.8,
             review_count: review_count !== undefined ? parseInt(review_count, 10) : 24,
             is_featured: Boolean(is_featured),
             featured_order: featured_order !== undefined ? parseInt(featured_order, 10) : 0,
-            sku: sku.trim().toUpperCase(),
+            sku: normalizedSku,
             price: numericPrice,
             discount_price: discount_price !== undefined && discount_price !== null && discount_price !== "" ? Number(discount_price) : null,
             stock_quantity: stock_quantity !== undefined ? parseInt(stock_quantity, 10) : 0,
-            is_active: is_active ?? true,
+            is_active: targetIsActive,
         });
 
-        if (image_url && String(image_url).trim()) {
+        if (hasNonEmptyText(image_url)) {
             await ProductImage.create({
                 product_id: newProduct.product_id,
                 image_url: String(image_url).trim(),
@@ -365,6 +494,13 @@ const createProduct = async (req, res) => {
         });
     } catch (error) {
         console.error("Error creating product:", error);
+
+        if (error.name === "SequelizeValidationError") {
+            return res.status(400).json({
+                success: false,
+                message: error.errors?.map((e) => e.message).join("; ") || error.message,
+            });
+        }
 
         if (error.name === "SequelizeUniqueConstraintError") {
             return res.status(409).json({
@@ -482,6 +618,22 @@ const updateProduct = async (req, res) => {
             }
         }
 
+        // Check required text fields if explicitly sent in update payload
+        for (const field of REQUIRED_PRODUCT_TEXT_FIELDS) {
+            if (req.body[field] !== undefined && !hasNonEmptyText(req.body[field])) {
+                return res.status(400).json({
+                    success: false,
+                    message: `${field} cannot be empty`,
+                });
+            }
+        }
+        if (product_type !== undefined && !hasNonEmptyText(product_type)) {
+            return res.status(400).json({
+                success: false,
+                message: "product_type cannot be empty",
+            });
+        }
+
         // Check Category existence
         if (category_id && category_id !== product.category_id) {
             const categoryExists = await Category.findByPk(category_id);
@@ -504,32 +656,43 @@ const updateProduct = async (req, res) => {
             }
         }
 
+        const nextIsActive = is_active !== undefined ? Boolean(is_active) : product.is_active;
+        if (nextIsActive) {
+            const hasValidImage = await ensurePrimaryImageForActivation(product.product_id, image_url);
+            if (!hasValidImage) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Active products must have at least one valid primary image",
+                });
+            }
+        }
+
         await product.update({
             category_id: category_id ?? product.category_id,
             brand_id: brand_id !== undefined ? (brand_id || null) : product.brand_id,
-            product_name: product_name !== undefined ? product_name.trim() : product.product_name,
-            subtitle: subtitle !== undefined ? (subtitle ? subtitle.trim() : null) : product.subtitle,
-            description: description !== undefined ? (description ? description.trim() : null) : product.description,
-            badge: badge !== undefined ? (badge ? badge.trim() : null) : product.badge,
-            product_type: product_type !== undefined ? product_type.trim() : product.product_type,
-            collection_group: collection_group !== undefined ? (collection_group ? collection_group.trim() : null) : product.collection_group,
-            fabric: fabric !== undefined ? (fabric ? fabric.trim() : null) : product.fabric,
-            color: color !== undefined ? (color ? color.trim() : null) : product.color,
-            occasions: occasions !== undefined ? (Array.isArray(occasions) ? occasions.map((o) => String(o).trim().toLowerCase()) : []) : product.occasions,
-            weave: weave !== undefined ? (weave ? weave.trim() : null) : product.weave,
-            length: length !== undefined ? (length ? length.trim() : null) : product.length,
-            care: care !== undefined ? (care ? care.trim() : null) : product.care,
-            options_label: options_label !== undefined ? (options_label ? options_label.trim() : null) : product.options_label,
-            options: options !== undefined ? (Array.isArray(options) ? options.map((o) => String(o).trim()) : []) : product.options,
+            product_name: product_name !== undefined ? String(product_name).trim() : product.product_name,
+            subtitle: subtitle !== undefined ? (hasNonEmptyText(subtitle) ? String(subtitle).trim() : null) : product.subtitle,
+            description: description !== undefined ? String(description).trim() : product.description,
+            badge: badge !== undefined ? (hasNonEmptyText(badge) ? String(badge).trim() : null) : product.badge,
+            product_type: product_type !== undefined ? String(product_type).trim() : product.product_type,
+            collection_group: collection_group !== undefined ? (hasNonEmptyText(collection_group) ? String(collection_group).trim() : null) : product.collection_group,
+            fabric: fabric !== undefined ? String(fabric).trim() : product.fabric,
+            color: color !== undefined ? String(color).trim() : product.color,
+            occasions: occasions !== undefined ? normalizeStringArray(occasions, { lowercase: true }) : (Array.isArray(product.occasions) ? product.occasions : []),
+            weave: weave !== undefined ? String(weave).trim() : product.weave,
+            length: length !== undefined ? String(length).trim() : product.length,
+            care: care !== undefined ? String(care).trim() : product.care,
+            options_label: options_label !== undefined ? (hasNonEmptyText(options_label) ? String(options_label).trim() : null) : product.options_label,
+            options: options !== undefined ? normalizeStringArray(options) : (Array.isArray(product.options) ? product.options : []),
             rating: rating !== undefined ? Number(rating) : product.rating,
             review_count: review_count !== undefined ? parseInt(review_count, 10) : product.review_count,
             is_featured: is_featured !== undefined ? Boolean(is_featured) : product.is_featured,
             featured_order: featured_order !== undefined ? parseInt(featured_order, 10) : product.featured_order,
-            sku: sku !== undefined ? sku.trim().toUpperCase() : product.sku,
+            sku: sku !== undefined ? String(sku).trim().toUpperCase() : product.sku,
             price: price !== undefined ? Number(price) : product.price,
-            discount_price: discount_price !== undefined ? (discount_price ? Number(discount_price) : null) : product.discount_price,
+            discount_price: discount_price !== undefined ? (discount_price !== "" && discount_price !== null ? Number(discount_price) : null) : product.discount_price,
             stock_quantity: stock_quantity !== undefined ? parseInt(stock_quantity, 10) : product.stock_quantity,
-            is_active: is_active !== undefined ? is_active : product.is_active,
+            is_active: nextIsActive,
         });
 
         if (image_url !== undefined) {
@@ -563,6 +726,13 @@ const updateProduct = async (req, res) => {
         });
     } catch (error) {
         console.error("Error updating product:", error);
+
+        if (error.name === "SequelizeValidationError") {
+            return res.status(400).json({
+                success: false,
+                message: error.errors?.map((e) => e.message).join("; ") || error.message,
+            });
+        }
 
         if (error.name === "SequelizeUniqueConstraintError") {
             return res.status(409).json({
@@ -599,7 +769,26 @@ const toggleProductStatus = async (req, res) => {
             });
         }
 
-        await product.update({ is_active: !product.is_active });
+        const nextStatus = !product.is_active;
+        if (nextStatus) {
+            const missingFields = findMissingRequiredFields(product);
+            if (missingFields.length > 0) {
+                return res.status(400).json({
+                    success: false,
+                    message: `Cannot activate product with missing fields: ${missingFields.join(", ")}`,
+                });
+            }
+
+            const hasValidImage = await ensurePrimaryImageForActivation(product.product_id);
+            if (!hasValidImage) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Cannot activate product without at least one valid primary image",
+                });
+            }
+        }
+
+        await product.update({ is_active: nextStatus });
 
         return res.status(200).json({
             success: true,

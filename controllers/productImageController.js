@@ -1,3 +1,4 @@
+const { Op } = require("sequelize");
 const { ProductImage, Product } = require("../model");
 
 // GET all images for a product
@@ -44,17 +45,31 @@ const addProductImage = async (req, res) => {
         const product = await Product.findByPk(productId);
         if (!product) return res.status(404).json({ success: false, message: "Product not found" });
 
+        const normalizedUrl = image_url.trim();
+        const duplicateImage = await ProductImage.findOne({
+            where: { product_id: productId, image_url: normalizedUrl },
+        });
+        if (duplicateImage) {
+            return res.status(409).json({
+                success: false,
+                message: "This image URL is already attached to the product",
+            });
+        }
+
+        const existingCount = await ProductImage.count({ where: { product_id: productId } });
+        const wantsPrimary = is_primary === true || is_primary === "true" || existingCount === 0;
+
         // If is_primary is true, unset previous primary image
-        if (is_primary === true) {
+        if (wantsPrimary) {
             await ProductImage.update({ is_primary: false }, { where: { product_id: productId } });
         }
 
         const newImage = await ProductImage.create({
             product_id: productId,
-            image_url: image_url.trim(),
+            image_url: normalizedUrl,
             alt_text: alt_text ? alt_text.trim() : null,
-            display_order: display_order || 0,
-            is_primary: is_primary ?? false,
+            display_order: display_order || (existingCount + 1),
+            is_primary: wantsPrimary,
         });
 
         return res.status(201).json({ success: true, message: "Image added successfully", data: newImage });
@@ -88,15 +103,37 @@ const updateProductImage = async (req, res) => {
 
         const { image_url, alt_text, display_order, is_primary } = req.body;
 
-        if (is_primary === true) {
+        const wantsPrimary = is_primary === true || is_primary === "true";
+        if (wantsPrimary) {
             await ProductImage.update({ is_primary: false }, { where: { product_id: image.product_id } });
         }
 
+        const nextUrl = image_url !== undefined ? image_url.trim() : image.image_url;
+        if (!nextUrl) {
+            return res.status(400).json({ success: false, message: "image_url cannot be empty" });
+        }
+
+        if (image_url !== undefined && nextUrl !== image.image_url) {
+            const duplicateImage = await ProductImage.findOne({
+                where: {
+                    product_id: image.product_id,
+                    image_url: nextUrl,
+                    image_id: { [Op.ne]: image.image_id },
+                },
+            });
+            if (duplicateImage) {
+                return res.status(409).json({
+                    success: false,
+                    message: "This image URL is already attached to the product",
+                });
+            }
+        }
+
         await image.update({
-            image_url: image_url !== undefined ? image_url.trim() : image.image_url,
+            image_url: nextUrl,
             alt_text: alt_text !== undefined ? (alt_text ? alt_text.trim() : null) : image.alt_text,
             display_order: display_order !== undefined ? display_order : image.display_order,
-            is_primary: is_primary !== undefined ? is_primary : image.is_primary,
+            is_primary: is_primary !== undefined ? wantsPrimary : image.is_primary,
         });
 
         return res.status(200).json({ success: true, message: "Image updated successfully", data: image });
@@ -112,7 +149,33 @@ const deleteProductImage = async (req, res) => {
         const image = await ProductImage.findByPk(id);
         if (!image) return res.status(404).json({ success: false, message: "Image not found" });
 
+        const [product, remainingImages] = await Promise.all([
+            Product.findByPk(image.product_id),
+            ProductImage.findAll({
+                where: {
+                    product_id: image.product_id,
+                    image_id: { [Op.ne]: image.image_id },
+                },
+                order: [
+                    ["display_order", "ASC"],
+                    ["image_id", "ASC"],
+                ],
+            }),
+        ]);
+
+        if (product && product.is_active && remainingImages.length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Cannot delete the only image of an active product",
+            });
+        }
+
         await image.destroy();
+
+        if (image.is_primary && remainingImages.length > 0 && !remainingImages.some((img) => img.is_primary)) {
+            await remainingImages[0].update({ is_primary: true });
+        }
+
         return res.status(200).json({ success: true, message: "Image deleted successfully", data: { image_id: id } });
     } catch (error) {
         return res.status(500).json({ success: false, message: "Internal Server Error", error: error.message });

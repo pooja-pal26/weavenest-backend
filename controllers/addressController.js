@@ -1,4 +1,91 @@
+const { Op } = require("sequelize");
 const { Address, User, Country, State, City } = require("../model");
+
+async function resolveLocationFields({
+    country_id,
+    state_id,
+    city_id,
+    country_name,
+    state_name,
+    city_name,
+}) {
+    let resolvedCountryId = country_id || null;
+    let resolvedStateId = state_id || null;
+    let resolvedCityId = city_id || null;
+    let resolvedCountryName = (country_name || "").trim() || null;
+    let resolvedStateName = (state_name || "").trim() || null;
+    let resolvedCityName = (city_name || "").trim() || null;
+
+    if (!resolvedCountryName && resolvedCountryId) {
+        const c = await Country.findByPk(resolvedCountryId);
+        if (c) resolvedCountryName = c.country_name;
+    } else if (!resolvedCountryId && resolvedCountryName) {
+        const c = await Country.findOne({
+            where: { country_name: { [Op.iLike]: resolvedCountryName } },
+        });
+        if (c) {
+            resolvedCountryId = c.country_id;
+            resolvedCountryName = c.country_name;
+        }
+    }
+
+    if (!resolvedStateName && resolvedStateId) {
+        const s = await State.findByPk(resolvedStateId);
+        if (s) resolvedStateName = s.state_name;
+    } else if (!resolvedStateId && resolvedStateName) {
+        const stateWhere = { state_name: { [Op.iLike]: resolvedStateName } };
+        if (resolvedCountryId) stateWhere.country_id = resolvedCountryId;
+        const s = await State.findOne({ where: stateWhere });
+        if (s) {
+            resolvedStateId = s.state_id;
+            resolvedStateName = s.state_name;
+        }
+    }
+
+    if (!resolvedCityName && resolvedCityId) {
+        const ci = await City.findByPk(resolvedCityId);
+        if (ci) resolvedCityName = ci.city_name;
+    } else if (!resolvedCityId && resolvedCityName) {
+        const cityWhere = { city_name: { [Op.iLike]: resolvedCityName } };
+        if (resolvedStateId) cityWhere.state_id = resolvedStateId;
+        const ci = await City.findOne({ where: cityWhere });
+        if (ci) {
+            resolvedCityId = ci.city_id;
+            resolvedCityName = ci.city_name;
+        }
+    }
+
+    return {
+        country_id: resolvedCountryId,
+        state_id: resolvedStateId,
+        city_id: resolvedCityId,
+        country_name: resolvedCountryName,
+        state_name: resolvedStateName,
+        city_name: resolvedCityName,
+    };
+}
+
+function buildFormattedLocation({
+    formatted_location,
+    address_line1,
+    address_line2,
+    city_name,
+    state_name,
+    postal_code,
+    country_name,
+}) {
+    if (formatted_location && String(formatted_location).trim()) {
+        return String(formatted_location).trim().slice(0, 255);
+    }
+    const cityPin = city_name
+        ? `${city_name}${postal_code ? ` - ${postal_code}` : ""}`
+        : postal_code || "";
+    const joined = [address_line1, address_line2, cityPin, state_name, country_name]
+        .filter((v) => v && String(v).trim())
+        .map((v) => String(v).trim())
+        .join(", ");
+    return joined ? joined.slice(0, 255) : null;
+}
 
 // Common include options to populate related location & user info
 const addressIncludes = [
@@ -168,25 +255,18 @@ const createAddress = async (req, res) => {
             is_default,
         } = req.body;
 
-        let resolvedCountryName = (country_name || country || "").trim() || null;
-        if (!resolvedCountryName && country_id) {
-            const c = await Country.findByPk(country_id);
-            if (c) resolvedCountryName = c.country_name;
-        }
-        let resolvedStateName = (state_name || state || "").trim() || null;
-        if (!resolvedStateName && state_id) {
-            const s = await State.findByPk(state_id);
-            if (s) resolvedStateName = s.state_name;
-        }
-        let resolvedCityName = (city_name || city || "").trim() || null;
-        if (!resolvedCityName && city_id) {
-            const ci = await City.findByPk(city_id);
-            if (ci) resolvedCityName = ci.city_name;
-        }
+        const resolvedLoc = await resolveLocationFields({
+            country_id,
+            state_id,
+            city_id,
+            country_name: country_name || country,
+            state_name: state_name || state,
+            city_name: city_name || city,
+        });
         const resolvedFullName = (full_name || name || "").trim() || null;
 
         // Validate required fields
-        if (!user_id || !address_line1 || !postal_code || (!city_id && !resolvedCityName)) {
+        if (!user_id || !address_line1 || !postal_code || (!resolvedLoc.city_id && !resolvedLoc.city_name)) {
             return res.status(400).json({
                 success: false,
                 message: "user_id, address_line1, postal_code, and city are required",
@@ -215,12 +295,12 @@ const createAddress = async (req, res) => {
             user_id,
             full_name: resolvedFullName,
             phone: phone ? String(phone).trim() : null,
-            country_id: country_id || null,
-            state_id: state_id || null,
-            city_id: city_id || null,
-            city_name: resolvedCityName,
-            state_name: resolvedStateName,
-            country_name: resolvedCountryName,
+            country_id: resolvedLoc.country_id,
+            state_id: resolvedLoc.state_id,
+            city_id: resolvedLoc.city_id,
+            city_name: resolvedLoc.city_name,
+            state_name: resolvedLoc.state_name,
+            country_name: resolvedLoc.country_name,
             address_line1: String(address_line1).trim(),
             address_line2: address_line2 ? String(address_line2).trim() : null,
             postal_code: String(postal_code).trim(),
@@ -228,7 +308,15 @@ const createAddress = async (req, res) => {
             address_label: address_label || "Home",
             latitude: Number.isFinite(parsedLat) ? parsedLat : null,
             longitude: Number.isFinite(parsedLng) ? parsedLng : null,
-            formatted_location: formatted_location ? String(formatted_location).trim().slice(0, 255) : null,
+            formatted_location: buildFormattedLocation({
+                formatted_location,
+                address_line1,
+                address_line2,
+                city_name: resolvedLoc.city_name,
+                state_name: resolvedLoc.state_name,
+                postal_code,
+                country_name: resolvedLoc.country_name,
+            }),
             is_default: is_default ?? false,
         });
 
@@ -336,28 +424,41 @@ const updateAddress = async (req, res) => {
         const nextStateName = state_name !== undefined ? state_name : state;
         const nextCountryName = country_name !== undefined ? country_name : country;
 
-        let resolvedCountryName =
-            nextCountryName !== undefined
-                ? (nextCountryName ? String(nextCountryName).trim() : null)
-                : address.country_name;
-        if (!resolvedCountryName && country_id) {
-            const c = await Country.findByPk(country_id);
-            if (c) resolvedCountryName = c.country_name;
-        }
+        const resolvedLoc = await resolveLocationFields({
+            country_id: country_id !== undefined ? country_id : address.country_id,
+            state_id: state_id !== undefined ? state_id : address.state_id,
+            city_id: city_id !== undefined ? city_id : address.city_id,
+            country_name:
+                nextCountryName !== undefined
+                    ? (nextCountryName ? String(nextCountryName).trim() : null)
+                    : address.country_name,
+            state_name:
+                nextStateName !== undefined
+                    ? (nextStateName ? String(nextStateName).trim() : null)
+                    : address.state_name,
+            city_name:
+                nextCityName !== undefined
+                    ? (nextCityName ? String(nextCityName).trim() : null)
+                    : address.city_name,
+        });
+
+        const nextLine1 = address_line1 !== undefined ? String(address_line1).trim() : address.address_line1;
+        const nextLine2 = address_line2 !== undefined ? (address_line2 ? String(address_line2).trim() : null) : address.address_line2;
+        const nextPostal = postal_code !== undefined ? String(postal_code).trim() : address.postal_code;
 
         await address.update({
             user_id: user_id ?? address.user_id,
             full_name: nextFullName !== undefined ? (nextFullName ? String(nextFullName).trim() : null) : address.full_name,
             phone: phone !== undefined ? (phone ? String(phone).trim() : null) : address.phone,
-            country_id: country_id !== undefined ? country_id : address.country_id,
-            state_id: state_id !== undefined ? state_id : address.state_id,
-            city_id: city_id !== undefined ? city_id : address.city_id,
-            city_name: nextCityName !== undefined ? (nextCityName ? String(nextCityName).trim() : null) : address.city_name,
-            state_name: nextStateName !== undefined ? (nextStateName ? String(nextStateName).trim() : null) : address.state_name,
-            country_name: resolvedCountryName,
-            address_line1: address_line1 !== undefined ? String(address_line1).trim() : address.address_line1,
-            address_line2: address_line2 !== undefined ? (address_line2 ? String(address_line2).trim() : null) : address.address_line2,
-            postal_code: postal_code !== undefined ? String(postal_code).trim() : address.postal_code,
+            country_id: resolvedLoc.country_id,
+            state_id: resolvedLoc.state_id,
+            city_id: resolvedLoc.city_id,
+            city_name: resolvedLoc.city_name,
+            state_name: resolvedLoc.state_name,
+            country_name: resolvedLoc.country_name,
+            address_line1: nextLine1,
+            address_line2: nextLine2,
+            postal_code: nextPostal,
             address_type: address_type ?? address.address_type,
             address_label: address_label ?? address.address_label,
             latitude:
@@ -377,7 +478,15 @@ const updateAddress = async (req, res) => {
                     ? formatted_location
                         ? String(formatted_location).trim().slice(0, 255)
                         : null
-                    : address.formatted_location,
+                    : buildFormattedLocation({
+                          formatted_location: address.formatted_location,
+                          address_line1: nextLine1,
+                          address_line2: nextLine2,
+                          city_name: resolvedLoc.city_name,
+                          state_name: resolvedLoc.state_name,
+                          postal_code: nextPostal,
+                          country_name: resolvedLoc.country_name,
+                      }),
             is_default: is_default !== undefined ? is_default : address.is_default
         });
 

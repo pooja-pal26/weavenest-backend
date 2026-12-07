@@ -21,6 +21,10 @@ const ProductImage = sequelize.define(
     image_url: {
       type: DataTypes.TEXT,
       allowNull: false,
+      validate: {
+        notNull: { msg: "Image URL is required" },
+        notEmpty: { msg: "Image URL cannot be empty" },
+      },
     },
     alt_text: {
       type: DataTypes.STRING(255),

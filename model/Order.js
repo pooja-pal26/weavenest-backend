@@ -79,6 +79,28 @@ const Order = sequelize.define(
       type: DataTypes.STRING(50),
       allowNull: true,
     },
+    courier_partner: {
+      type: DataTypes.STRING(80),
+      allowNull: true,
+      defaultValue: "WeaveNest Express",
+    },
+    tracking_number: {
+      type: DataTypes.STRING(80),
+      allowNull: true,
+    },
+    current_location: {
+      type: DataTypes.STRING(160),
+      allowNull: true,
+    },
+    estimated_delivery: {
+      type: DataTypes.STRING(60),
+      allowNull: true,
+    },
+    tracking_history: {
+      type: DataTypes.JSONB,
+      allowNull: false,
+      defaultValue: [],
+    },
     created_at: {
       type: DataTypes.DATE,
       allowNull: false,

@@ -1,24 +1,53 @@
-const { City, State, Country } = require("../model");
+const { Op } = require("sequelize");
+const { City, State, Country, Address } = require("../model");
 
-// GET all cities (supports ?state_id= & ?is_active=)
+const POSITIVE_INT_RE = /^[1-9]\d*$/;
+const cityInclude = [
+    {
+        model: State,
+        as: "state",
+        attributes: ["state_id", "state_name", "country_id"],
+        include: [{ model: Country, as: "country", attributes: ["country_id", "country_name"] }],
+    },
+];
+
+// GET all cities (supports ?state_id=, ?country_id=, ?search=, & ?is_active=)
 const getAllCities = async (req, res) => {
     try {
-        const { state_id, is_active } = req.query;
+        const { state_id, country_id, search, is_active } = req.query;
         const whereClause = {};
+        const stateInclude = {
+            model: State,
+            as: "state",
+            attributes: ["state_id", "state_name", "country_id"],
+            include: [{ model: Country, as: "country", attributes: ["country_id", "country_name"] }],
+        };
 
-        if (state_id) whereClause.state_id = state_id;
+        if (state_id !== undefined && String(state_id).trim() !== "") {
+            const cleanStateId = String(state_id).trim();
+            if (!POSITIVE_INT_RE.test(cleanStateId)) {
+                return res.status(400).json({ success: false, message: "Invalid state_id" });
+            }
+            whereClause.state_id = cleanStateId;
+        }
+
+        if (country_id !== undefined && String(country_id).trim() !== "") {
+            const cleanCountryId = String(country_id).trim();
+            if (!POSITIVE_INT_RE.test(cleanCountryId)) {
+                return res.status(400).json({ success: false, message: "Invalid country_id" });
+            }
+            stateInclude.where = { country_id: cleanCountryId };
+        }
+
+        if (search && String(search).trim()) {
+            whereClause.city_name = { [Op.iLike]: `%${String(search).trim()}%` };
+        }
+
         if (is_active !== undefined) whereClause.is_active = is_active === "true";
 
         const cities = await City.findAll({
             where: whereClause,
-            include: [
-                {
-                    model: State,
-                    as: "state",
-                    attributes: ["state_id", "state_name", "country_id"],
-                    include: [{ model: Country, as: "country", attributes: ["country_id", "country_name"] }],
-                },
-            ],
+            include: [stateInclude],
             order: [["city_name", "ASC"]],
         });
 
@@ -33,19 +62,12 @@ const getCityById = async (req, res) => {
     try {
         const { id } = req.params;
 
-        if (!/^[1-9]\d*$/.test(id)) {
+        if (!POSITIVE_INT_RE.test(id)) {
             return res.status(400).json({ success: false, message: "Invalid city ID" });
         }
 
         const city = await City.findByPk(id, {
-            include: [
-                {
-                    model: State,
-                    as: "state",
-                    attributes: ["state_id", "state_name", "country_id"],
-                    include: [{ model: Country, as: "country", attributes: ["country_id", "country_name"] }],
-                },
-            ],
+            include: cityInclude,
         });
 
         if (!city) {
@@ -63,22 +85,33 @@ const createCity = async (req, res) => {
     try {
         const { state_id, city_name, is_active } = req.body;
 
-        if (!state_id || !city_name || !city_name.trim()) {
+        if (!state_id || typeof city_name !== "string" || !city_name.trim()) {
             return res.status(400).json({ success: false, message: "state_id and city_name are required" });
         }
 
-        const stateExists = await State.findByPk(state_id);
+        const cleanStateId = String(state_id).trim();
+        if (!POSITIVE_INT_RE.test(cleanStateId)) {
+            return res.status(400).json({ success: false, message: "Invalid state_id" });
+        }
+
+        const stateExists = await State.findByPk(cleanStateId);
         if (!stateExists) {
-            return res.status(400).json({ success: false, message: `State with ID ${state_id} does not exist` });
+            return res.status(400).json({ success: false, message: `State with ID ${cleanStateId} does not exist` });
         }
 
         const newCity = await City.create({
-            state_id,
+            state_id: cleanStateId,
             city_name: city_name.trim(),
             is_active: is_active ?? true,
         });
 
-        return res.status(201).json({ success: true, message: "City created successfully", data: newCity });
+        const populatedCity = await City.findByPk(newCity.city_id, { include: cityInclude });
+
+        return res.status(201).json({
+            success: true,
+            message: "City created successfully",
+            data: populatedCity || newCity,
+        });
     } catch (error) {
         if (error.name === "SequelizeUniqueConstraintError") {
             return res.status(409).json({ success: false, message: "City already exists in this state" });
@@ -92,7 +125,7 @@ const updateCity = async (req, res) => {
     try {
         const { id } = req.params;
 
-        if (!/^[1-9]\d*$/.test(id)) {
+        if (!POSITIVE_INT_RE.test(id)) {
             return res.status(400).json({ success: false, message: "Invalid city ID" });
         }
 
@@ -102,20 +135,38 @@ const updateCity = async (req, res) => {
         }
 
         const { state_id, city_name, is_active } = req.body;
-        if (state_id && state_id !== city.state_id) {
-            const stateExists = await State.findByPk(state_id);
-            if (!stateExists) {
-                return res.status(400).json({ success: false, message: `State with ID ${state_id} does not exist` });
+        let nextStateId = city.state_id;
+        if (state_id !== undefined) {
+            const cleanStateId = String(state_id).trim();
+            if (!POSITIVE_INT_RE.test(cleanStateId)) {
+                return res.status(400).json({ success: false, message: "Invalid state_id" });
             }
+            if (cleanStateId !== String(city.state_id)) {
+                const stateExists = await State.findByPk(cleanStateId);
+                if (!stateExists) {
+                    return res.status(400).json({ success: false, message: `State with ID ${cleanStateId} does not exist` });
+                }
+            }
+            nextStateId = cleanStateId;
+        }
+
+        if (city_name !== undefined && (typeof city_name !== "string" || !city_name.trim())) {
+            return res.status(400).json({ success: false, message: "city_name must be a non-empty string" });
         }
 
         await city.update({
-            state_id: state_id ?? city.state_id,
+            state_id: nextStateId,
             city_name: city_name !== undefined ? city_name.trim() : city.city_name,
-            is_active: is_active !== undefined ? is_active : city.is_active,
+            is_active: is_active !== undefined ? Boolean(is_active) : city.is_active,
         });
 
-        return res.status(200).json({ success: true, message: "City updated successfully", data: city });
+        const updatedCity = await City.findByPk(id, { include: cityInclude });
+
+        return res.status(200).json({
+            success: true,
+            message: "City updated successfully",
+            data: updatedCity || city,
+        });
     } catch (error) {
         if (error.name === "SequelizeUniqueConstraintError") {
             return res.status(409).json({ success: false, message: "City already exists in this state" });
@@ -129,13 +180,21 @@ const deleteCity = async (req, res) => {
     try {
         const { id } = req.params;
 
-        if (!/^[1-9]\d*$/.test(id)) {
+        if (!POSITIVE_INT_RE.test(id)) {
             return res.status(400).json({ success: false, message: "Invalid city ID" });
         }
 
         const city = await City.findByPk(id);
         if (!city) {
             return res.status(404).json({ success: false, message: "City not found" });
+        }
+
+        const addressCount = await Address.count({ where: { city_id: id } });
+        if (addressCount > 0) {
+            return res.status(409).json({
+                success: false,
+                message: `Cannot delete city because ${addressCount} addresses are linked to it. Reassign or remove addresses first.`,
+            });
         }
 
         await city.destroy();

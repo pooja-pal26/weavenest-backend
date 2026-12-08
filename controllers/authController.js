@@ -193,8 +193,6 @@ const register = async (req, res) => {
         }
 
         const password_hash = await bcrypt.hash(String(password), 10);
-        const verificationCode = generateVerificationCode();
-        const verificationExpires = new Date(Date.now() + VERIFICATION_TTL_MS);
 
         const newUser = await User.create({
             full_name: resolvedName,
@@ -203,23 +201,20 @@ const register = async (req, res) => {
             phone: phone ? String(phone).trim() : null,
             role: "customer",
             is_active: true,
-            is_email_verified: false,
-            email_verification_code: verificationCode,
-            email_verification_expires: verificationExpires,
+            is_email_verified: true,
+            email_verification_code: null,
+            email_verification_expires: null,
         });
 
         await attachGuestCartItemsToUser(req, newUser.user_id);
-        const delivery = await sendVerificationEmail(normalizedEmail, resolvedName, verificationCode);
 
         const token = generateToken(newUser);
 
         return res.status(201).json({
             success: true,
-            message: "User registered successfully. Please verify your email.",
+            message: "User registered successfully.",
             token,
             data: sanitizeUser(newUser),
-            email_verification_sent: true,
-            dev_verification_code: delivery.deliveredVia === "smtp" ? undefined : verificationCode,
         });
     } catch (error) {
         console.error("Register error:", error);

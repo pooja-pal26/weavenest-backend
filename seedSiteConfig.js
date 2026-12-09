@@ -4,12 +4,12 @@ const { sequelize, SiteConfig } = require("./model");
 const DEFAULT_SITE_CONFIG = {
   announcementText: "Timeless weaves • Thoughtfully chosen",
   announcementActive: true,
-  headerLogoUrl: "/uploads/brand/logo.webp",
+  headerLogoUrl: "/uploads/brand/weavenest-logo.png",
   headerLogoAlt: "WeaveNest — The tradition of threads",
   navDropdowns: [
     {
       key: "Sarees",
-      label: "Sarees",
+      label: "Core Collections",
       defaultFilter: {
         category: "Sarees",
         title: "Sarees",
@@ -40,7 +40,7 @@ const DEFAULT_SITE_CONFIG = {
     },
     {
       key: "Suits & Sets",
-      label: "Suits & Sets",
+      label: "Other Collections",
       defaultFilter: {
         category: "Suits & Sets",
         title: "Suits & Sets",

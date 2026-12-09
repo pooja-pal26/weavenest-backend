@@ -13,13 +13,23 @@ const DEFAULT_SLIDES = [
     isActive: true,
   },
   {
+    title: "Firozi Meenakari Banarasi Silk",
+    description:
+      "Handwoven turquoise Banarasi drape with delicate meenakari florals and luminous zari border.",
+    mediaType: "image",
+    mediaUrl: "/uploads/home-sliders/slider-festive-showcase.webp",
+    thumbnailUrl: "/uploads/home-sliders/slider-festive-showcase.webp",
+    order: 2,
+    isActive: true,
+  },
+  {
     title: "Deep Maroon Banarasi Silk",
     description:
       "Handwoven antique gold floral motifs woven on heritage pit looms for grand evening celebrations.",
     mediaType: "image",
     mediaUrl: "/uploads/home-sliders/slider-banarasi-maroon.webp",
     thumbnailUrl: "/uploads/home-sliders/slider-banarasi-maroon.webp",
-    order: 2,
+    order: 3,
     isActive: true,
   },
   {
@@ -29,7 +39,7 @@ const DEFAULT_SLIDES = [
     mediaType: "image",
     mediaUrl: "/uploads/home-sliders/slider-kanjivaram-emerald.webp",
     thumbnailUrl: "/uploads/home-sliders/slider-kanjivaram-emerald.webp",
-    order: 3,
+    order: 4,
     isActive: true,
   },
   {
@@ -39,7 +49,7 @@ const DEFAULT_SLIDES = [
     mediaType: "image",
     mediaUrl: "/uploads/home-sliders/slider-varanasi-loom.webp",
     thumbnailUrl: "/uploads/home-sliders/slider-varanasi-loom.webp",
-    order: 4,
+    order: 5,
     isActive: true,
   },
   {
@@ -49,7 +59,7 @@ const DEFAULT_SLIDES = [
     mediaType: "image",
     mediaUrl: "/uploads/home-sliders/slider-heirloom-trousseau.webp",
     thumbnailUrl: "/uploads/home-sliders/slider-heirloom-trousseau.webp",
-    order: 5,
+    order: 6,
     isActive: true,
   },
 ];

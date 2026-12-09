@@ -8,6 +8,7 @@ const {
     getUserOrders,
     getOrderById,
     trackOrderByNumber,
+    getOrderInvoice,
     createOrder,
     updateOrder,
     updateOrderStatus,
@@ -18,6 +19,7 @@ const {
 } = require("../controllers/orderController");
 
 router.get("/track/:orderNumber", attachOptionalUser, trackOrderByNumber);
+router.get("/:orderNumber/invoice", protect, getOrderInvoice);
 router.get("/user/:userId", getUserOrders);
 router.post("/", createOrder);
 router.get("/:id", getOrderById);

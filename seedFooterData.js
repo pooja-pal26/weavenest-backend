@@ -2,7 +2,7 @@ require("dotenv").config();
 const { sequelize, FooterConfig, NewsletterSubscriber } = require("./model");
 
 const DEFAULT_FOOTER_CONFIG = {
-  logoUrl: "/uploads/brand/logo-light.webp",
+  logoUrl: "/uploads/brand/weavenest-logo.png",
   logoAlt: "WeaveNest — The tradition of threads",
   tagline: "Timeless Indian wear,\ncrafted for today's you.",
   linkColumns: [

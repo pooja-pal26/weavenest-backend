@@ -79,6 +79,18 @@ const Order = sequelize.define(
       type: DataTypes.STRING(50),
       allowNull: true,
     },
+    razorpay_order_id: {
+      type: DataTypes.STRING(100),
+      allowNull: true,
+    },
+    razorpay_payment_id: {
+      type: DataTypes.STRING(100),
+      allowNull: true,
+    },
+    razorpay_signature: {
+      type: DataTypes.STRING(200),
+      allowNull: true,
+    },
     courier_partner: {
       type: DataTypes.STRING(80),
       allowNull: true,

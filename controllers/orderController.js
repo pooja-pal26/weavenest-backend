@@ -91,7 +91,7 @@ const orderIncludes = [
             {
                 model: Product,
                 as: "product",
-                attributes: ["product_id", "product_name", "sku"],
+                attributes: ["product_id", "product_name", "sku", "price"],
                 include: [
                     {
                         model: ProductImage,
@@ -181,33 +181,45 @@ const getOrderById = async (req, res) => {
     }
 };
 
-// POST create order (Checkout)
-const createOrder = async (req, res) => {
+const placeOrderRecord = async ({
+    user_id,
+    shipping_address,
+    shipping_address_id,
+    shipping_latitude,
+    shipping_longitude,
+    billing_address,
+    payment_method,
+    payment_status = "pending",
+    razorpay_order_id = null,
+    razorpay_payment_id = null,
+    razorpay_signature = null,
+    tracking_note = null,
+    shipping_charge = 0,
+    discount_amount = 0,
+    items,
+    clear_cart = true,
+}) => {
     const transaction = await sequelize.transaction();
     try {
-        const {
-            user_id,
-            shipping_address,
-            shipping_address_id,
-            shipping_latitude,
-            shipping_longitude,
-            billing_address,
-            payment_method,
-            shipping_charge = 0,
-            discount_amount = 0,
-            items, // Array of { product_id, quantity }
-            clear_cart = true,
-        } = req.body;
-
         if (!user_id || !shipping_address || !items || !Array.isArray(items) || items.length === 0) {
             await transaction.rollback();
-            return res.status(400).json({
-                success: false,
-                message: "user_id, shipping_address, and a non-empty items array are required",
-            });
+            const err = new Error("user_id, shipping_address, and a non-empty items array are required");
+            err.status = 400;
+            throw err;
         }
 
-        // Validate stock and compute item totals
+        if (razorpay_payment_id) {
+            const existingPaid = await Order.findOne({
+                where: { razorpay_payment_id },
+                include: orderIncludes,
+                transaction,
+            });
+            if (existingPaid) {
+                await transaction.commit();
+                return existingPaid;
+            }
+        }
+
         let subtotal = 0;
         const orderItemsToCreate = [];
 
@@ -215,19 +227,19 @@ const createOrder = async (req, res) => {
             const product = await Product.findByPk(item.product_id, { transaction });
             if (!product || !product.is_active) {
                 await transaction.rollback();
-                return res.status(400).json({
-                    success: false,
-                    message: `Product with ID ${item.product_id} is not available`,
-                });
+                const err = new Error(`Product with ID ${item.product_id} is not available`);
+                err.status = 400;
+                throw err;
             }
 
             const itemQty = 1;
             if (product.stock_quantity < itemQty) {
                 await transaction.rollback();
-                return res.status(400).json({
-                    success: false,
-                    message: `Insufficient stock for product '${product.product_name}'. Requested: ${itemQty}, Available: ${product.stock_quantity}`,
-                });
+                const err = new Error(
+                    `Insufficient stock for product '${product.product_name}'. Requested: ${itemQty}, Available: ${product.stock_quantity}`
+                );
+                err.status = 400;
+                throw err;
             }
 
             const unitPrice = Number(product.discount_price ?? product.price);
@@ -242,7 +254,6 @@ const createOrder = async (req, res) => {
                 total_price: itemTotal,
             });
 
-            // Decrement common product stock
             await product.update(
                 { stock_quantity: product.stock_quantity - itemQty },
                 { transaction }
@@ -335,14 +346,15 @@ const createOrder = async (req, res) => {
             }
         }
 
-        // Create Order
-        const initialCheckpoint = buildTrackingCheckpoint("pending");
+        const initialCheckpoint = buildTrackingCheckpoint("pending", {
+            note: tracking_note || undefined,
+        });
         const newOrder = await Order.create(
             {
                 user_id,
                 order_number: orderNumber,
                 order_status: "pending",
-                payment_status: "pending",
+                payment_status,
                 subtotal: Number(subtotal.toFixed(2)),
                 shipping_charge: Number(computedShipping.toFixed(2)),
                 discount_amount: Number(Number(discount_amount).toFixed(2)),
@@ -353,6 +365,9 @@ const createOrder = async (req, res) => {
                 shipping_longitude: resolvedLng,
                 billing_address: billing_address ? String(billing_address).trim() : shipping_address,
                 payment_method: resolvedPaymentMethod,
+                razorpay_order_id,
+                razorpay_payment_id,
+                razorpay_signature,
                 courier_partner: "WeaveNest Express",
                 current_location: initialCheckpoint.location,
                 estimated_delivery: defaultEstimatedDeliveryDate(),
@@ -361,32 +376,43 @@ const createOrder = async (req, res) => {
             { transaction }
         );
 
-        // Create Order Items
         const itemsWithOrderId = orderItemsToCreate.map((oi) => ({
             ...oi,
             order_id: newOrder.order_id,
         }));
         await OrderItem.bulkCreate(itemsWithOrderId, { transaction });
 
-        // Optionally clear user's cart items
         if (clear_cart) {
             await CartItem.destroy({ where: { user_id }, transaction });
         }
 
         await transaction.commit();
+        return await Order.findByPk(newOrder.order_id, { include: orderIncludes });
+    } catch (error) {
+        if (!transaction.finished) {
+            await transaction.rollback();
+        }
+        throw error;
+    }
+};
 
-        // Fetch completed order with full details
-        const completedOrder = await Order.findByPk(newOrder.order_id, { include: orderIncludes });
-
+// POST create order (Checkout)
+const createOrder = async (req, res) => {
+    try {
+        const completedOrder = await placeOrderRecord(req.body || {});
         return res.status(201).json({
             success: true,
             message: "Order placed successfully",
             data: completedOrder,
         });
     } catch (error) {
-        await transaction.rollback();
         console.error("Error creating order:", error);
-        return res.status(500).json({ success: false, message: "Order creation failed", error: error.message });
+        const status = error.status || 500;
+        return res.status(status).json({
+            success: false,
+            message: status === 400 ? error.message : "Order creation failed",
+            error: error.message,
+        });
     }
 };
 
@@ -648,11 +674,228 @@ const deleteAllOrders = async (req, res) => {
     }
 };
 
+const escapeHtml = (val) =>
+    String(val ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+
+const buildInvoicePayload = (order) => {
+    const items = Array.isArray(order.items) ? order.items : [];
+    const mappedItems = items.map((item, idx) => {
+        const qty = Number(item.quantity || 1);
+        const unitPrice = Number(item.unit_price || 0);
+        const mrp = Number(item.product?.price || unitPrice);
+        return {
+            sr_no: idx + 1,
+            product_id: item.product_id,
+            sku: item.product?.sku || `WN-${item.product_id}`,
+            product_name: item.product?.product_name || `Product #${item.product_id}`,
+            image_url: item.product?.images?.[0]?.image_url || "",
+            quantity: qty,
+            unit_price: unitPrice,
+            mrp_price: mrp > unitPrice ? mrp : unitPrice,
+            line_total: Number(item.total_price || unitPrice * qty),
+        };
+    });
+
+    const subtotal = Number(order.subtotal || order.total_amount || 0);
+    const shipping = Number(order.shipping_charge || 0);
+    const discount = Number(order.discount_amount || 0);
+    const totalAmount = Number(order.total_amount || Math.max(0, subtotal + shipping - discount));
+
+    return {
+        invoice_number: `INV-${order.order_number}`,
+        invoice_date: order.updated_at || order.created_at,
+        order_number: order.order_number,
+        order_date: order.created_at,
+        order_status: order.order_status,
+        payment_method: order.payment_method || "cod",
+        payment_status: order.payment_status || "paid",
+        seller: {
+            name: "The WeaveNest Atelier",
+            address: "Varanasi Handloom Cluster, Uttar Pradesh, India",
+            support_email: "care@theweavenest.in",
+        },
+        customer: {
+            name: order.user?.full_name || order.addressRecord?.full_name || "Valued Customer",
+            email: order.user?.email || "",
+            phone: order.user?.phone || order.addressRecord?.phone || "",
+            shipping_address: order.shipping_address || "",
+            billing_address: order.billing_address || order.shipping_address || "",
+        },
+        items: mappedItems,
+        totals: {
+            subtotal,
+            shipping_charge: shipping,
+            discount_amount: discount,
+            total_amount: totalAmount,
+        },
+    };
+};
+
+const renderInvoiceHtml = (inv) => {
+    const fmtDate = (d) => {
+        const dt = d ? new Date(d) : new Date();
+        return Number.isNaN(dt.getTime())
+            ? ""
+            : dt.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+    };
+    const fmtInr = (n) => `&#8377;${Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const itemRows = inv.items
+        .map(
+            (it) => `<tr>
+                <td>${it.sr_no}</td>
+                <td>
+                  <div style="display:flex;align-items:center;gap:10px;">
+                    ${it.image_url ? `<img src="${escapeHtml(it.image_url)}" alt="${escapeHtml(it.product_name)}" style="width:44px;height:50px;object-fit:cover;border-radius:4px;border:1px solid #e2d6c4;flex-shrink:0;" onerror="this.style.display='none'" />` : ""}
+                    <div>
+                      <strong>${escapeHtml(it.product_name)}</strong><br/>
+                      <small>SKU: ${escapeHtml(it.sku)}</small>
+                    </div>
+                  </div>
+                </td>
+                <td style="text-align:center;">${it.quantity}</td>
+                <td style="text-align:right;">${fmtInr(it.unit_price)}</td>
+                <td style="text-align:right;">${fmtInr(it.line_total)}</td>
+            </tr>`
+        )
+        .join("");
+
+    return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>Invoice ${escapeHtml(inv.invoice_number)}</title>
+<style>
+  body { font-family: Georgia, 'Times New Roman', serif; color: #2b1810; background: #faf6ef; margin: 0; padding: 28px; }
+  .inv-box { max-width: 780px; margin: auto; background: #fff; border: 1px solid #e2d6c4; padding: 32px; }
+  .inv-head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #3a1c10; padding-bottom: 16px; margin-bottom: 20px; }
+  .inv-brand h1 { margin: 0; font-size: 24px; letter-spacing: 1px; color: #3a1c10; }
+  .inv-brand p { margin: 4px 0 0; font-size: 12px; color: #6e5344; font-family: sans-serif; }
+  .inv-meta { text-align: right; font-family: sans-serif; font-size: 13px; line-height: 1.6; }
+  .inv-parties { display: flex; justify-content: space-between; gap: 24px; margin-bottom: 22px; font-family: sans-serif; font-size: 13px; }
+  .inv-parties h3 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #7a5c4b; }
+  table { width: 100%; border-collapse: collapse; font-family: sans-serif; font-size: 13px; margin-bottom: 20px; }
+  th { background: #f4ece0; color: #3a1c10; text-align: left; padding: 10px 12px; border: 1px solid #e2d6c4; }
+  td { padding: 10px 12px; border: 1px solid #e2d6c4; vertical-align: top; }
+  .inv-totals { width: 300px; margin-left: auto; font-family: sans-serif; font-size: 13px; }
+  .inv-totals-row { display: flex; justify-content: space-between; padding: 5px 0; }
+  .inv-totals-grand { border-top: 2px solid #3a1c10; margin-top: 6px; padding-top: 8px; font-weight: 700; font-size: 15px; }
+  .inv-foot { margin-top: 28px; padding-top: 12px; border-top: 1px solid #e2d6c4; font-family: sans-serif; font-size: 11px; color: #6e5344; text-align: center; }
+</style>
+</head>
+<body>
+  <div class="inv-box">
+    <div class="inv-head">
+      <div class="inv-brand">
+        <h1>THE WEAVENEST</h1>
+        <p>Tax Invoice / Retail Invoice &bull; ${escapeHtml(inv.seller.address)}</p>
+      </div>
+      <div class="inv-meta">
+        <div><strong>Invoice No:</strong> ${escapeHtml(inv.invoice_number)}</div>
+        <div><strong>Invoice Date:</strong> ${fmtDate(inv.invoice_date)}</div>
+        <div><strong>Order No:</strong> ${escapeHtml(inv.order_number)}</div>
+        <div><strong>Order Date:</strong> ${fmtDate(inv.order_date)}</div>
+      </div>
+    </div>
+    <div class="inv-parties">
+      <div>
+        <h3>Sold By</h3>
+        <strong>${escapeHtml(inv.seller.name)}</strong><br/>
+        ${escapeHtml(inv.seller.address)}<br/>
+        ${escapeHtml(inv.seller.support_email)}
+      </div>
+      <div style="max-width: 340px;">
+        <h3>Billed &amp; Shipped To</h3>
+        <strong>${escapeHtml(inv.customer.name)}</strong><br/>
+        ${escapeHtml(inv.customer.shipping_address)}<br/>
+        ${inv.customer.phone ? `Phone: ${escapeHtml(inv.customer.phone)}<br/>` : ""}
+        ${inv.customer.email ? `Email: ${escapeHtml(inv.customer.email)}` : ""}
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:40px;">#</th>
+          <th>Product Description</th>
+          <th style="width:60px;text-align:center;">Qty</th>
+          <th style="width:110px;text-align:right;">Unit Price</th>
+          <th style="width:120px;text-align:right;">Total</th>
+        </tr>
+      </thead>
+      <tbody>${itemRows}</tbody>
+    </table>
+    <div class="inv-totals">
+      <div class="inv-totals-row"><span>Subtotal</span><span>${fmtInr(inv.totals.subtotal)}</span></div>
+      <div class="inv-totals-row"><span>Shipping &amp; Handling</span><span>${inv.totals.shipping_charge === 0 ? "FREE" : fmtInr(inv.totals.shipping_charge)}</span></div>
+      ${inv.totals.discount_amount > 0 ? `<div class="inv-totals-row" style="color:#1f7a3e;"><span>Discount</span><span>-${fmtInr(inv.totals.discount_amount)}</span></div>` : ""}
+      <div class="inv-totals-row inv-totals-grand"><span>Grand Total</span><span>${fmtInr(inv.totals.total_amount)}</span></div>
+      <div class="inv-totals-row" style="color:#6e5344;font-size:12px;"><span>Payment</span><span>${escapeHtml(String(inv.payment_method).toUpperCase())} (${escapeHtml(inv.payment_status)})</span></div>
+    </div>
+    <div class="inv-foot">This is a computer-generated invoice for your delivered WeaveNest order.</div>
+  </div>
+</body>
+</html>`;
+};
+
+// GET /api/orders/:orderNumber/invoice
+const getOrderInvoice = async (req, res) => {
+    try {
+        const rawParam = String(req.params.orderNumber || "").trim();
+        if (!rawParam) {
+            return res.status(400).json({ success: false, message: "Order number or ID is required" });
+        }
+
+        const whereClause = /^[1-9]\d*$/.test(rawParam)
+            ? { [Op.or]: [{ order_id: rawParam }, { order_number: { [Op.iLike]: rawParam } }] }
+            : { order_number: { [Op.iLike]: rawParam } };
+
+        const order = await Order.findOne({ where: whereClause, include: orderIncludes });
+        if (!order) {
+            return res.status(404).json({ success: false, message: "Order not found" });
+        }
+
+        const isAdmin = String(req.user?.role || "").trim().toLowerCase() === "admin";
+        if (!isAdmin && String(req.user?.user_id) !== String(order.user_id)) {
+            return res.status(403).json({ success: false, message: "Not authorized to access this invoice" });
+        }
+
+        if (String(order.order_status || "").trim().toLowerCase() !== "delivered") {
+            return res.status(400).json({
+                success: false,
+                message: "Invoice is generated only after the order is delivered.",
+            });
+        }
+
+        const invoice = buildInvoicePayload(order);
+        if (String(req.query.format || "").toLowerCase() === "json") {
+            return res.status(200).json({ success: true, data: invoice });
+        }
+
+        const html = renderInvoiceHtml(invoice);
+        if (String(req.query.download || "") === "1") {
+            res.setHeader(
+                "Content-Disposition",
+                `attachment; filename="WeaveNest-Invoice-${order.order_number}.html"`
+            );
+        }
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        return res.status(200).send(html);
+    } catch (error) {
+        return res.status(500).json({ success: false, message: "Internal Server Error", error: error.message });
+    }
+};
+
 module.exports = {
     getAllOrders,
     getUserOrders,
     getOrderById,
     trackOrderByNumber,
+    getOrderInvoice,
+    placeOrderRecord,
     createOrder,
     updateOrder,
     updateOrderStatus,

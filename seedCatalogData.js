@@ -11,14 +11,14 @@ const DEFAULT_BRANDS = [
   {
     brand_name: "WeaveNest",
     description: "Handwoven Indian heritage sarees, suits, and artisan drapes crafted for timeless celebrations.",
-    logo_url: "/uploads/brand/logo.webp",
+    logo_url: "/uploads/brand/weavenest-logo.png",
     is_active: true,
   },
 ];
 
 const DEFAULT_OCCASIONS = [
   {
-    title: "Wedding Guest",
+    title: "Groom's Family",
     filterKey: "wedding",
     subtitle: "Heirloom weaves and regal embroidery crafted for grand celebrations.",
     imageUrl: "/uploads/occasions/occasion-wedding-guest.webp",
@@ -27,7 +27,7 @@ const DEFAULT_OCCASIONS = [
     isActive: true,
   },
   {
-    title: "Festive Classics",
+    title: "Bride's Family",
     filterKey: "festive",
     subtitle: "Luminous golds, deep maroons, and joyful traditional weaves.",
     imageUrl: "/uploads/occasions/occasion-festive-classics.webp",
@@ -36,7 +36,7 @@ const DEFAULT_OCCASIONS = [
     isActive: true,
   },
   {
-    title: "Everyday Elegance",
+    title: "Brother's Engagement",
     filterKey: "everyday",
     subtitle: "Breathable handloom cottons and effortless tailored silhouettes.",
     imageUrl: "/uploads/occasions/occasion-everyday-elegance.webp",
@@ -45,7 +45,7 @@ const DEFAULT_OCCASIONS = [
     isActive: true,
   },
   {
-    title: "Gifting Edit",
+    title: "Our Diwali Gifts",
     filterKey: "gifting",
     subtitle: "Thoughtfully boxed weaves made for milestones and cherished memories.",
     imageUrl: "/uploads/occasions/occasion-gifting-edit.webp",
@@ -56,10 +56,31 @@ const DEFAULT_OCCASIONS = [
 ];
 
 const DEFAULT_CATEGORIES = [
-  { category_name: "Silk Sarees", description: "Luminous heirloom silk weaves" },
-  { category_name: "Sarees", description: "Handcrafted traditional drapes" },
-  { category_name: "Suits & Sets", description: "Tailored heritage silhouettes" },
-  { category_name: "Cotton", description: "Breathable everyday handloom weaves" },
+  {
+    category_name: "Silk Sarees",
+    description: "Luminous heirloom silk weaves",
+    image_url: "/uploads/products/product-silk-saree.webp",
+  },
+  {
+    category_name: "Sarees",
+    description: "Handcrafted traditional drapes",
+    image_url: "/uploads/products/product-banarasi-saree.webp",
+  },
+  {
+    category_name: "Suits & Sets",
+    description: "Tailored heritage silhouettes",
+    image_url: "/uploads/products/product-chikankari-suit.webp",
+  },
+  {
+    category_name: "Cotton",
+    description: "Breathable everyday handloom weaves",
+    image_url: "/uploads/products/product-cotton-pink-saree.webp",
+  },
+  {
+    category_name: "Ethnic Wear",
+    description: "Traditional sarees and ethnic clothing",
+    image_url: "/uploads/products/product-embroidered-suit.webp",
+  },
 ];
 
 const DEFAULT_PRODUCTS = [
@@ -433,6 +454,39 @@ const DEFAULT_PRODUCTS = [
       { url: "/uploads/products/product-emerald-banarasi-saree.webp", alt: "Deep emerald green Banarasi silk saree with antique gold zari jaal weave", primary: true },
     ],
   },
+  {
+    sku: "WN-RBLU-014",
+    categoryName: "Silk Sarees",
+    product_name: "Royal Blue Banarasi Saree",
+    subtitle: "Peacock Blue & Silver Zari Jaal",
+    price: 3499,
+    discount_price: 2999,
+    rating: 4.9,
+    review_count: 96,
+    badge: "New Arrival",
+    product_type: "saree",
+    collection_group: "Sarees",
+    fabric: "Banarasi",
+    color: "Royal Blue",
+    occasions: ["wedding", "festive", "gifting"],
+    is_featured: true,
+    featured_order: 0,
+    weave: "All-Over Silver Zari Floral Jaal & Woven Border",
+    length: "5.5m Saree + 0.85m Brocade Blouse Piece",
+    care: "Dry clean only. Store folded in unbleached muslin away from direct sunlight.",
+    options_label: "Drape Finish",
+    options: ["With Unstitched Blouse", "With Fall & Pico Finish (+₹150)"],
+    description:
+      "Regal peacock-blue Banarasi silk saree richly woven with an all-over silver zari floral jaal and traditional brocade border—crafted for weddings, engagements, and evening festivities.",
+    stock_quantity: 18,
+    images: [
+      {
+        url: "/uploads/products/product-royal-blue-banarasi-saree.webp",
+        alt: "Royal blue Banarasi silk saree with intricate silver zari floral jaal weave",
+        primary: true,
+      },
+    ],
+  },
 ];
 
 async function seedCatalogData() {
@@ -466,6 +520,9 @@ async function seedCatalogData() {
         where: { category_name: cat.category_name },
         defaults: { ...cat, is_active: true },
       });
+      if (!record.image_url && cat.image_url) {
+        await record.update({ image_url: cat.image_url });
+      }
       categoryMap.set(cat.category_name, record.category_id);
     }
 

@@ -8,7 +8,6 @@ const State = require("./State");
 const City = require("./City");
 const Address = require("./Address");
 const Category = require("./Category");
-const Brand = require("./Brand");
 const Product = require("./Product");
 const Color = require("./Color");
 const Size = require("./Size");
@@ -16,6 +15,7 @@ const ProductVariant = require("./ProductVariant");
 const ProductImage = require("./ProductImage");
 const Order = require("./Order");
 const OrderItem = require("./OrderItem");
+const Payment = require("./Payment");
 const CartItem = require("./CartItem");
 const Wishlist = require("./Wishlist");
 const Review = require("./Review");
@@ -79,9 +79,6 @@ Address.belongsTo(City, { foreignKey: "city_id", as: "city" });
 Category.hasMany(Product, { foreignKey: "category_id", as: "products" });
 Product.belongsTo(Category, { foreignKey: "category_id", as: "category" });
 
-Brand.hasMany(Product, { foreignKey: "brand_id", as: "products" });
-Product.belongsTo(Brand, { foreignKey: "brand_id", as: "brand" });
-
 Product.hasMany(ProductVariant, { foreignKey: "product_id", as: "variants" });
 ProductVariant.belongsTo(Product, { foreignKey: "product_id", as: "product" });
 
@@ -97,6 +94,12 @@ ProductImage.belongsTo(Product, { foreignKey: "product_id", as: "product" });
 // --- Orders & Items Associations ---
 Order.hasMany(OrderItem, { foreignKey: "order_id", as: "items", onDelete: "CASCADE" });
 OrderItem.belongsTo(Order, { foreignKey: "order_id", as: "order" });
+
+Order.hasMany(Payment, { foreignKey: "order_id", as: "payments", onDelete: "SET NULL" });
+Payment.belongsTo(Order, { foreignKey: "order_id", as: "order" });
+
+User.hasMany(Payment, { foreignKey: "user_id", as: "payments", onDelete: "SET NULL" });
+Payment.belongsTo(User, { foreignKey: "user_id", as: "user" });
 
 Address.hasMany(Order, { foreignKey: "shipping_address_id", as: "orders" });
 Order.belongsTo(Address, { foreignKey: "shipping_address_id", as: "addressRecord" });
@@ -124,7 +127,6 @@ module.exports = {
   City,
   Address,
   Category,
-  Brand,
   Product,
   Color,
   Size,
@@ -132,6 +134,7 @@ module.exports = {
   ProductImage,
   Order,
   OrderItem,
+  Payment,
   CartItem,
   Wishlist,
   Review,

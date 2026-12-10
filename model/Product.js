@@ -18,14 +18,6 @@ const Product = sequelize.define(
         key: "category_id",
       },
     },
-    brand_id: {
-      type: DataTypes.BIGINT,
-      allowNull: true,
-      references: {
-        model: "brands",
-        key: "brand_id",
-      },
-    },
     product_name: {
       type: DataTypes.STRING(200),
       allowNull: false,

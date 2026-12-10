@@ -1,5 +1,5 @@
 require("dotenv").config();
-const { sequelize, CheckoutConfig } = require("./model");
+const { sequelize, CheckoutConfig, Order, Payment, User } = require("./model");
 
 /**
  * WeaveNest Database Migration Script
@@ -74,6 +74,56 @@ const runMigration = async () => {
           await existingCfg.update({ address_types: defaultAddressTypes });
           console.log("Updated checkout_configs address_types to include Home, Work, Other.");
         }
+      }
+
+      // Backfill existing orders (Cash on Delivery + Online) into payments table if missing
+      const existingOrders = await Order.findAll({
+        include: [
+          { model: User, as: "user", attributes: ["email", "phone"] },
+          { model: Payment, as: "payments", attributes: ["payment_id"], required: false },
+        ],
+        order: [["order_id", "ASC"]],
+      });
+      let backfilledCount = 0;
+      for (const ord of existingOrders) {
+        if (Array.isArray(ord.payments) && ord.payments.length > 0) continue;
+        const isCod = /cod|cash\s*on\s*delivery/i.test(String(ord.payment_method || "cod"));
+        const gateway = ord.razorpay_payment_id ? "razorpay" : isCod ? "cod" : "online";
+        const gatewayMethod =
+          ord.payment_details?.gateway_method ||
+          (isCod ? "cash" : String(ord.payment_method || "online").toLowerCase().slice(0, 50));
+        const mappedStatus =
+          ord.payment_status === "paid"
+            ? gateway === "razorpay"
+              ? "captured"
+              : "paid"
+            : ord.payment_status || "pending";
+        const resolvedPaidAt =
+          ord.payment_status === "paid" ? ord.paid_at || ord.updated_at || ord.created_at : null;
+
+        await Payment.create({
+          order_id: ord.order_id,
+          user_id: ord.user_id,
+          gateway,
+          razorpay_order_id: ord.razorpay_order_id || null,
+          razorpay_payment_id: ord.razorpay_payment_id || null,
+          razorpay_signature: ord.razorpay_signature || null,
+          payment_method: ord.payment_method || (isCod ? "Cash on Delivery" : "Online"),
+          gateway_method: gatewayMethod,
+          amount: Number(ord.total_amount || 0),
+          amount_paise: Math.round(Number(ord.total_amount || 0) * 100),
+          currency: "INR",
+          status: mappedStatus,
+          payer_email: ord.user?.email || null,
+          payer_contact: ord.user?.phone || null,
+          paid_at: resolvedPaidAt,
+          created_at: ord.created_at,
+          updated_at: ord.updated_at || ord.created_at,
+        });
+        backfilledCount += 1;
+      }
+      if (backfilledCount > 0) {
+        console.log(`Backfilled ${backfilledCount} existing orders (COD & Online) into payments table.`);
       }
     }
 

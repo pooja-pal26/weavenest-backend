@@ -91,6 +91,14 @@ const Order = sequelize.define(
       type: DataTypes.STRING(200),
       allowNull: true,
     },
+    paid_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+    payment_details: {
+      type: DataTypes.JSONB,
+      allowNull: true,
+    },
     courier_partner: {
       type: DataTypes.STRING(80),
       allowNull: true,

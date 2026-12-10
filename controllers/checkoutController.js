@@ -7,6 +7,8 @@ const {
   City,
   User,
   Product,
+  Payment,
+  Order,
 } = require("../model");
 const { buildCartSnapshot, resolveCartOwner } = require("./cartController");
 const { placeOrderRecord } = require("./orderController");
@@ -404,8 +406,10 @@ const createRazorpayOrder = async (req, res) => {
         amount: amountPaise,
         currency: checkoutCfg?.currency_code || "INR",
         receipt: `wn_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`,
+        payment_capture: 1,
         notes: {
           payment_method: String(payment_method || "Razorpay").slice(0, 64),
+          user_id: req.user?.user_id ? String(req.user.user_id) : "",
         },
       }),
     });
@@ -443,9 +447,118 @@ const createRazorpayOrder = async (req, res) => {
   }
 };
 
+async function fetchAndEnsureCapturedRazorpayPayment({
+  razorKey,
+  razorSecret,
+  paymentId,
+  expectedOrderId,
+}) {
+  const fallback = {
+    gateway: "razorpay",
+    razorpay_order_id: expectedOrderId,
+    razorpay_payment_id: paymentId,
+    status: "verified_signature",
+    paid_at: new Date(),
+  };
+
+  if (!razorKey || !razorSecret) return fallback;
+
+  const authHeader = Buffer.from(`${razorKey}:${razorSecret}`).toString("base64");
+  const getRes = await fetch(
+    `https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`,
+    {
+      method: "GET",
+      headers: { Authorization: `Basic ${authHeader}` },
+    }
+  ).catch((err) => {
+    console.warn("Razorpay payment fetch warning:", err?.message || err);
+    return null;
+  });
+
+  if (!getRes || !getRes.ok) {
+    return fallback;
+  }
+
+  let rzpPayment = await getRes.json().catch(() => null);
+  if (!rzpPayment || !rzpPayment.id) {
+    return fallback;
+  }
+
+  if (rzpPayment.order_id && String(rzpPayment.order_id) !== String(expectedOrderId)) {
+    const err = new Error("Razorpay payment order ID mismatch.");
+    err.status = 400;
+    throw err;
+  }
+
+  if (String(rzpPayment.status || "").toLowerCase() === "failed") {
+    const err = new Error(rzpPayment.error_description || "Razorpay reports this payment as failed.");
+    err.status = 400;
+    throw err;
+  }
+
+  // Ensure authorized payments are captured server-side
+  if (String(rzpPayment.status || "").toLowerCase() === "authorized" && rzpPayment.amount) {
+    const capRes = await fetch(
+      `https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/capture`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Basic ${authHeader}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          amount: rzpPayment.amount,
+          currency: rzpPayment.currency || "INR",
+        }),
+      }
+    ).catch(() => null);
+    if (capRes && capRes.ok) {
+      const capturedJson = await capRes.json().catch(() => null);
+      if (capturedJson && capturedJson.id) {
+        rzpPayment = capturedJson;
+      }
+    }
+  }
+
+  const acquirer = rzpPayment.acquirer_data || {};
+  const acquirerRrn =
+    acquirer.rrn ||
+    acquirer.upi_transaction_id ||
+    acquirer.bank_transaction_id ||
+    acquirer.auth_code ||
+    null;
+
+  return {
+    gateway: "razorpay",
+    razorpay_order_id: rzpPayment.order_id || expectedOrderId,
+    razorpay_payment_id: rzpPayment.id || paymentId,
+    gateway_method: rzpPayment.method || null,
+    amount:
+      rzpPayment.amount != null ? Number((Number(rzpPayment.amount) / 100).toFixed(2)) : undefined,
+    amount_paise: rzpPayment.amount != null ? Number(rzpPayment.amount) : undefined,
+    currency: rzpPayment.currency || "INR",
+    status: rzpPayment.status || "captured",
+    vpa: rzpPayment.vpa || null,
+    bank: rzpPayment.bank || null,
+    wallet: rzpPayment.wallet || null,
+    card_network: rzpPayment.card?.network || null,
+    card_last4: rzpPayment.card?.last4 || null,
+    acquirer_rrn: acquirerRrn ? String(acquirerRrn) : null,
+    payer_email: rzpPayment.email || null,
+    payer_contact: rzpPayment.contact || null,
+    gateway_fee:
+      rzpPayment.fee != null ? Number((Number(rzpPayment.fee) / 100).toFixed(2)) : null,
+    gateway_tax:
+      rzpPayment.tax != null ? Number((Number(rzpPayment.tax) / 100).toFixed(2)) : null,
+    paid_at: rzpPayment.created_at ? new Date(Number(rzpPayment.created_at) * 1000) : new Date(),
+    gateway_response: rzpPayment,
+  };
+}
+
 // POST /api/checkout/razorpay/verify-and-place-order
 const verifyRazorpayPaymentAndPlaceOrder = async (req, res) => {
   try {
+    const razorKey = process.env.RAZOR_KEY || process.env.RAZORPAY_KEY_ID;
     const razorSecret = process.env.RAZOR_SECRET || process.env.RAZORPAY_KEY_SECRET;
     if (!razorSecret) {
       return res.status(500).json({
@@ -485,13 +598,50 @@ const verifyRazorpayPaymentAndPlaceOrder = async (req, res) => {
       });
     }
 
+    const paymentMeta = await fetchAndEnsureCapturedRazorpayPayment({
+      razorKey,
+      razorSecret,
+      paymentId: String(razorpay_payment_id),
+      expectedOrderId: String(razorpay_order_id),
+    });
+
+    const summaryDetails = {
+      gateway: paymentMeta.gateway,
+      razorpay_order_id: String(razorpay_order_id),
+      razorpay_payment_id: String(razorpay_payment_id),
+      gateway_method: paymentMeta.gateway_method || null,
+      status: paymentMeta.status || "captured",
+      amount: paymentMeta.amount ?? null,
+      currency: paymentMeta.currency || "INR",
+      vpa: paymentMeta.vpa || null,
+      bank: paymentMeta.bank || null,
+      wallet: paymentMeta.wallet || null,
+      card_network: paymentMeta.card_network || null,
+      card_last4: paymentMeta.card_last4 || null,
+      acquirer_rrn: paymentMeta.acquirer_rrn || null,
+      payer_email: paymentMeta.payer_email || null,
+      payer_contact: paymentMeta.payer_contact || null,
+      gateway_fee: paymentMeta.gateway_fee ?? null,
+      gateway_tax: paymentMeta.gateway_tax ?? null,
+      paid_at: paymentMeta.paid_at ? new Date(paymentMeta.paid_at).toISOString() : new Date().toISOString(),
+    };
+
+    const rrnText = paymentMeta.acquirer_rrn ? `, Ref: ${paymentMeta.acquirer_rrn}` : "";
+    const methodText = paymentMeta.gateway_method ? ` via ${String(paymentMeta.gateway_method).toUpperCase()}` : "";
+
     const completedOrder = await placeOrderRecord({
       ...orderPayload,
       payment_status: "paid",
       razorpay_order_id: String(razorpay_order_id),
       razorpay_payment_id: String(razorpay_payment_id),
       razorpay_signature: String(razorpay_signature),
-      tracking_note: `Payment verified via Razorpay (ID: ${razorpay_payment_id}).`,
+      paid_at: paymentMeta.paid_at || new Date(),
+      payment_details: summaryDetails,
+      payment_record: {
+        ...paymentMeta,
+        razorpay_signature: String(razorpay_signature),
+      },
+      tracking_note: `Payment verified via Razorpay${methodText} (ID: ${razorpay_payment_id}${rrnText}).`,
     });
 
     return res.status(201).json({
@@ -510,6 +660,104 @@ const verifyRazorpayPaymentAndPlaceOrder = async (req, res) => {
   }
 };
 
+// POST /api/checkout/razorpay/record-failure
+const recordRazorpayPaymentFailure = async (req, res) => {
+  try {
+    const {
+      razorpay_order_id = null,
+      razorpay_payment_id = null,
+      user_id = null,
+      payment_method = null,
+      amount = 0,
+      currency = "INR",
+      error_code = null,
+      error_description = null,
+      gateway_response = null,
+    } = req.body || {};
+
+    const resolvedUserId = user_id || req.user?.user_id || null;
+    const saved = await Payment.create({
+      order_id: null,
+      user_id: resolvedUserId,
+      gateway: "razorpay",
+      razorpay_order_id: razorpay_order_id ? String(razorpay_order_id) : null,
+      razorpay_payment_id: razorpay_payment_id ? String(razorpay_payment_id) : null,
+      payment_method: payment_method ? String(payment_method) : null,
+      amount: Number(amount || 0),
+      amount_paise: Math.round(Number(amount || 0) * 100),
+      currency: String(currency || "INR"),
+      status: "failed",
+      error_code: error_code ? String(error_code).slice(0, 100) : null,
+      error_description: error_description ? String(error_description) : null,
+      gateway_response: gateway_response || null,
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: { payment_id: saved.payment_id, status: saved.status },
+    });
+  } catch (error) {
+    console.error("Error recording failed payment:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Could not log failed payment.",
+    });
+  }
+};
+
+// GET /api/checkout/payments (Admin)
+const getAdminPaymentHistory = async (req, res) => {
+  try {
+    const { status, order_id, page = 1, limit = 100 } = req.query || {};
+    const whereClause = {};
+    if (status) whereClause.status = String(status).trim();
+    if (order_id) whereClause.order_id = order_id;
+
+    const parsedPage = Math.max(1, parseInt(page, 10) || 1);
+    const parsedLimit = Math.max(1, Math.min(200, parseInt(limit, 10) || 100));
+    const offset = (parsedPage - 1) * parsedLimit;
+
+    const { count, rows } = await Payment.findAndCountAll({
+      where: whereClause,
+      include: [
+        {
+          model: Order,
+          as: "order",
+          required: false,
+          attributes: ["order_id", "order_number", "order_status", "payment_status", "total_amount"],
+        },
+        {
+          model: User,
+          as: "user",
+          required: false,
+          attributes: ["user_id", "full_name", "email", "phone"],
+        },
+      ],
+      order: [["created_at", "DESC"]],
+      limit: parsedLimit,
+      offset,
+      distinct: true,
+    });
+
+    return res.status(200).json({
+      success: true,
+      pagination: {
+        total_payments: count,
+        total_pages: Math.ceil(count / parsedLimit),
+        current_page: parsedPage,
+      },
+      data: rows,
+    });
+  } catch (error) {
+    console.error("Error fetching admin payment history:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Could not load payment history.",
+      error: error.message,
+    });
+  }
+};
+
 module.exports = {
   getCheckoutConfig,
   updateCheckoutConfig,
@@ -518,4 +766,6 @@ module.exports = {
   searchLocation,
   createRazorpayOrder,
   verifyRazorpayPaymentAndPlaceOrder,
+  recordRazorpayPaymentFailure,
+  getAdminPaymentHistory,
 };

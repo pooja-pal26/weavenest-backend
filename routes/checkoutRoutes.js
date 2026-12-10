@@ -9,6 +9,8 @@ const {
   searchLocation,
   createRazorpayOrder,
   verifyRazorpayPaymentAndPlaceOrder,
+  recordRazorpayPaymentFailure,
+  getAdminPaymentHistory,
 } = require("../controllers/checkoutController");
 const { attachOptionalUser, protect, isAdmin } = require("../middleware/authMiddleware");
 
@@ -19,5 +21,7 @@ router.get("/reverse-geocode", reverseGeocode);
 router.get("/search-location", searchLocation);
 router.post("/razorpay/create-order", attachOptionalUser, createRazorpayOrder);
 router.post("/razorpay/verify-and-place-order", attachOptionalUser, verifyRazorpayPaymentAndPlaceOrder);
+router.post("/razorpay/record-failure", attachOptionalUser, recordRazorpayPaymentFailure);
+router.get("/payments", protect, isAdmin, getAdminPaymentHistory);
 
 module.exports = router;

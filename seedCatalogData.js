@@ -1,28 +1,13 @@
 require("dotenv").config();
-const { sequelize, Occasion, Category, Brand, Product, ProductImage } = require("./model");
-
-const DEFAULT_BRANDS = [
-  {
-    brand_name: "FabIndia Heritage",
-    description: "Handcrafted ethnic luxury wear",
-    logo_url: null,
-    is_active: true,
-  },
-  {
-    brand_name: "WeaveNest",
-    description: "Handwoven Indian heritage sarees, suits, and artisan drapes crafted for timeless celebrations.",
-    logo_url: "/uploads/brand/weavenest-logo.png",
-    is_active: true,
-  },
-];
+const { sequelize, Occasion, Category, Product, ProductImage } = require("./model");
 
 const DEFAULT_OCCASIONS = [
   {
     title: "Groom's Family",
     filterKey: "wedding",
     subtitle: "Heirloom weaves and regal embroidery crafted for grand celebrations.",
-    imageUrl: "/uploads/occasions/occasion-wedding-guest.webp",
-    altText: "Woman in deep crimson embroidered ethnic attire in a sunlit palace courtyard",
+    imageUrl: "/uploads/occasions/occasion-grooms-family.webp",
+    altText: "Midnight teal Banarasi silk saree with silver zari floral weave displayed on velvet bench",
     order: 1,
     isActive: true,
   },
@@ -30,8 +15,8 @@ const DEFAULT_OCCASIONS = [
     title: "Bride's Family",
     filterKey: "festive",
     subtitle: "Luminous golds, deep maroons, and joyful traditional weaves.",
-    imageUrl: "/uploads/occasions/occasion-festive-classics.webp",
-    altText: "Woman draped in a warm haldi-gold silk saree with zari border",
+    imageUrl: "/uploads/occasions/occasion-brides-family.webp",
+    altText: "Sindoori crimson Banarasi bridal saree with gold zari and heritage pallu weave",
     order: 2,
     isActive: true,
   },
@@ -99,7 +84,8 @@ const DEFAULT_PRODUCTS = [
     color: "Maroon",
     occasions: ["wedding", "festive", "gifting"],
     is_featured: true,
-    featured_order: 1,
+    is_active: true,
+    featured_order: 8,
     weave: "Woven Zari Floral Buti & Temple Pallu",
     length: "5.5m Saree + 0.8m Unstitched Blouse Piece",
     care: "Dry clean only. Store folded in unbleached muslin away from direct sunlight.",
@@ -128,7 +114,8 @@ const DEFAULT_PRODUCTS = [
     color: "Purple",
     occasions: ["wedding", "festive", "gifting"],
     is_featured: true,
-    featured_order: 2,
+    is_active: true,
+    featured_order: 9,
     weave: "Kadwa-Inspired Gold Zari Brocade",
     length: "5.5m Saree + 0.85m Brocade Blouse Piece",
     care: "Dry clean recommended. Steam press lightly on the reverse side.",
@@ -144,7 +131,6 @@ const DEFAULT_PRODUCTS = [
   },
   {
     sku: "WN-SUIT-003",
-    brandName: "FabIndia Heritage",
     categoryName: "Suits & Sets",
     product_name: "Embroidered Suit Set",
     subtitle: "Dusty Rose Blush 3-Piece Ensemble",
@@ -158,7 +144,8 @@ const DEFAULT_PRODUCTS = [
     color: "Dusty Rose",
     occasions: ["festive", "everyday", "wedding"],
     is_featured: true,
-    featured_order: 3,
+    is_active: true,
+    featured_order: 10,
     weave: "Resham & Zari Thread Embroidery",
     length: "3-Piece Set: Kurta, Straight Palazzo & Organza Dupatta",
     care: "Dry clean or gentle cold hand wash inside out. Shade dry.",
@@ -186,7 +173,8 @@ const DEFAULT_PRODUCTS = [
     color: "Ivory",
     occasions: ["everyday", "gifting"],
     is_featured: true,
-    featured_order: 4,
+    is_active: true,
+    featured_order: 11,
     weave: "Botanical Block Print & Scalloped Coral Edging",
     length: "5.5m Saree + 0.8m Coral Blouse Piece",
     care: "Gentle cold hand wash separately with mild detergent.",
@@ -214,7 +202,8 @@ const DEFAULT_PRODUCTS = [
     color: "Rani Pink",
     occasions: ["festive", "wedding"],
     is_featured: true,
-    featured_order: 5,
+    is_active: true,
+    featured_order: 12,
     weave: "Chanderi Cotton-Silk Zari Border",
     length: "5.5m Saree + 0.8m Matching Blouse Piece",
     care: "Dry clean first wash; mild hand wash thereafter.",
@@ -242,7 +231,8 @@ const DEFAULT_PRODUCTS = [
     color: "Gold",
     occasions: ["festive", "wedding"],
     is_featured: true,
-    featured_order: 6,
+    is_active: true,
+    featured_order: 13,
     weave: "Traditional Gold Temple Border Weave",
     length: "5.5m Saree + 0.8m Matching Blouse Piece",
     care: "Dry clean only.",
@@ -257,7 +247,6 @@ const DEFAULT_PRODUCTS = [
   },
   {
     sku: "WN-SAGE-007",
-    brandName: "FabIndia Heritage",
     categoryName: "Suits & Sets",
     product_name: "Sage Chanderi Kurta Set",
     subtitle: "Muted Sage & Antique Gold Placket",
@@ -271,7 +260,8 @@ const DEFAULT_PRODUCTS = [
     color: "Sage",
     occasions: ["everyday", "festive"],
     is_featured: true,
-    featured_order: 7,
+    is_active: true,
+    featured_order: 14,
     weave: "Hand-Guided Neckline Embroidery",
     length: "3-Piece Set: Kurta, Trousers & Zari Dupatta",
     care: "Dry clean or cold gentle wash.",
@@ -299,7 +289,8 @@ const DEFAULT_PRODUCTS = [
     color: "Maroon",
     occasions: ["gifting", "wedding", "festive"],
     is_featured: true,
-    featured_order: 8,
+    is_active: true,
+    featured_order: 15,
     weave: "Ornate Zari Border in Hand-Carved Keepsake Box",
     length: "5.5m Saree + 0.85m Blouse + Carved Keepsake Trunk",
     care: "Dry clean saree only. Wipe wooden keepsake box with a soft dry cloth.",
@@ -314,7 +305,6 @@ const DEFAULT_PRODUCTS = [
   },
   {
     sku: "WN-ANRK-009",
-    brandName: "FabIndia Heritage",
     categoryName: "Suits & Sets",
     product_name: "Crimson Zari Anarkali Set",
     subtitle: "Sindoor Crimson Bridal Guest Ensemble",
@@ -356,6 +346,7 @@ const DEFAULT_PRODUCTS = [
     color: "Teal",
     occasions: ["wedding", "festive", "gifting"],
     is_featured: false,
+    is_active: true,
     featured_order: 10,
     weave: "Traditional Korvai Temple Zari Border",
     length: "5.5m Saree + 0.85m Contrast Zari Blouse Piece",
@@ -384,6 +375,7 @@ const DEFAULT_PRODUCTS = [
     color: "Ivory",
     occasions: ["festive", "everyday"],
     is_featured: false,
+    is_active: true,
     featured_order: 11,
     weave: "Sheer Silk Organza with Scalloped Zari Edging",
     length: "5.5m Saree + 0.8m Raw Silk Blouse Piece",
@@ -399,7 +391,6 @@ const DEFAULT_PRODUCTS = [
   },
   {
     sku: "WN-CHIK-012",
-    brandName: "FabIndia Heritage",
     categoryName: "Suits & Sets",
     product_name: "Chikankari Kurta Set",
     subtitle: "Warm Ivory Lucknowi Threadwork",
@@ -441,6 +432,7 @@ const DEFAULT_PRODUCTS = [
     color: "Emerald",
     occasions: ["wedding", "festive", "gifting"],
     is_featured: false,
+    is_active: true,
     featured_order: 13,
     weave: "All-Over Antique Gold Zari Jaal & Scalloped Pallu",
     length: "5.5m Saree + 0.85m Brocade Blouse Piece",
@@ -469,8 +461,9 @@ const DEFAULT_PRODUCTS = [
     fabric: "Banarasi",
     color: "Royal Blue",
     occasions: ["wedding", "festive", "gifting"],
-    is_featured: true,
-    featured_order: 0,
+    is_featured: false,
+    is_active: false,
+    featured_order: 99,
     weave: "All-Over Silver Zari Floral Jaal & Woven Border",
     length: "5.5m Saree + 0.85m Brocade Blouse Piece",
     care: "Dry clean only. Store folded in unbleached muslin away from direct sunlight.",
@@ -487,6 +480,345 @@ const DEFAULT_PRODUCTS = [
       },
     ],
   },
+  {
+    sku: "WN-MTEL-015",
+    categoryName: "Silk Sarees",
+    product_name: "Midnight Teal Banarasi Khadi Georgette Bandhani Saree",
+    subtitle: "Beautiful Banarasi Khadi Georgette Bandhani Handloom Saree",
+    price: 48500,
+    discount_price: null,
+    rating: 4.9,
+    review_count: 64,
+    badge: "Handloom Bandhani",
+    product_type: "saree",
+    collection_group: "Sarees",
+    fabric: "Banarasi",
+    color: "Teal",
+    occasions: ["wedding", "festive", "gifting"],
+    is_featured: true,
+    featured_order: 1,
+    weave: "Handloom Banarasi Khadi Georgette Bandhani & Pure Zari",
+    length: "5.5m Saree + 0.85m Brocade Blouse Piece",
+    care: "Dry clean only. Store folded in unbleached muslin away from direct sunlight.",
+    options_label: "Drape Finish",
+    options: ["With Unstitched Blouse", "With Fall & Pico Finish (+₹150)"],
+    description:
+      "Beautiful Banarasi Khadi Georgette Bandhani handloom saree in midnight teal—crafted by master weavers with hand-tied bandhani patterns, antique silver-gold zari motifs, and a fluid pure khadi georgette drape.",
+    stock_quantity: 14,
+    images: [
+      {
+        url: "/uploads/products/product-midnight-teal-banarasi.webp",
+        alt: "Midnight teal Banarasi Khadi Georgette Bandhani handloom saree draped on studio bench",
+        primary: true,
+      },
+      {
+        url: "/uploads/products/product-midnight-teal-banarasi-detail.webp",
+        alt: "Close-up weave and pallu motif detail of Midnight Teal Banarasi Khadi Georgette Bandhani Saree",
+        primary: false,
+      },
+    ],
+  },
+  {
+    sku: "WN-JMNI-016",
+    categoryName: "Silk Sarees",
+    product_name: "Jamuni Banarasi Khadi Georgette Bandhani Saree",
+    subtitle: "Beautiful Banarasi Khadi Georgette Bandhani Handloom Saree",
+    price: 46500,
+    discount_price: null,
+    rating: 4.8,
+    review_count: 52,
+    badge: "Handloom Bandhani",
+    product_type: "saree",
+    collection_group: "Sarees",
+    fabric: "Banarasi",
+    color: "Purple",
+    occasions: ["wedding", "festive"],
+    is_featured: true,
+    featured_order: 2,
+    weave: "Handloom Banarasi Khadi Georgette Bandhani & Peacock Zari Border",
+    length: "5.5m Saree + 0.85m Woven Blouse Piece",
+    care: "Dry clean only. Store wrapped in breathable cotton muslin.",
+    options_label: "Drape Finish",
+    options: ["With Unstitched Blouse", "With Fall & Pico Finish (+₹150)"],
+    description:
+      "Beautiful Banarasi Khadi Georgette Bandhani handloom saree in rich jamuni purple, handwoven with luminous diamond bandhani checks and an heirloom peacock zari border.",
+    stock_quantity: 12,
+    images: [
+      {
+        url: "/uploads/products/product-jamuni-patola-banarasi.webp",
+        alt: "Jamuni purple Banarasi Khadi Georgette Bandhani handloom saree draped in studio setting",
+        primary: true,
+      },
+      {
+        url: "/uploads/products/product-jamuni-patola-banarasi-detail.webp",
+        alt: "Detailed peacock border and bandhani weave of Jamuni Khadi Georgette Saree",
+        primary: false,
+      },
+    ],
+  },
+  {
+    sku: "WN-SNDR-017",
+    categoryName: "Silk Sarees",
+    product_name: "Sindoori Crimson Banarasi Khadi Georgette Bandhani Saree",
+    subtitle: "Beautiful Banarasi Khadi Georgette Bandhani Handloom Saree",
+    price: 55000,
+    discount_price: null,
+    rating: 4.9,
+    review_count: 88,
+    badge: "Bridal Handloom",
+    product_type: "saree",
+    collection_group: "Sarees",
+    fabric: "Banarasi",
+    color: "Maroon",
+    occasions: ["festive", "wedding", "gifting"],
+    is_featured: true,
+    featured_order: 3,
+    weave: "Handloom Banarasi Khadi Georgette Bandhani & Heirloom Zari Pallu",
+    length: "5.5m Saree + 0.85m Zari Blouse Piece",
+    care: "Dry clean only. Store folded carefully along the zari crease.",
+    options_label: "Drape Finish",
+    options: ["With Unstitched Blouse", "With Fall & Pico Finish (+₹150)"],
+    description:
+      "Beautiful Banarasi Khadi Georgette Bandhani handloom saree in bridal sindoori crimson red, finished with circular hand-tied bandhani medallions and an illustrated ivory heritage pallu.",
+    stock_quantity: 10,
+    images: [
+      {
+        url: "/uploads/products/product-sindoori-crimson-banarasi.webp",
+        alt: "Sindoori crimson Banarasi Khadi Georgette Bandhani handloom saree with heritage pallu",
+        primary: true,
+      },
+      {
+        url: "/uploads/products/product-sindoori-crimson-banarasi-detail.webp",
+        alt: "Flat-lay detail of circular red bandhani weave and elephant pallu motifs",
+        primary: false,
+      },
+    ],
+  },
+  {
+    sku: "WN-RNBD-018",
+    categoryName: "Sarees",
+    product_name: "Rani Pink Banarasi Khadi Georgette Bandhani Saree",
+    subtitle: "Beautiful Banarasi Khadi Georgette Bandhani Handloom Saree",
+    price: 45000,
+    discount_price: null,
+    rating: 4.8,
+    review_count: 47,
+    badge: "Handloom Bandhani",
+    product_type: "saree",
+    collection_group: "Sarees",
+    fabric: "Banarasi",
+    color: "Rani Pink",
+    occasions: ["festive", "wedding"],
+    is_featured: true,
+    featured_order: 4,
+    weave: "Handloom Banarasi Khadi Georgette Bandhani & Arched Zari Pallu",
+    length: "5.5m Saree + 0.85m Matching Blouse Piece",
+    care: "Dry clean only.",
+    options_label: "Drape Finish",
+    options: ["With Unstitched Blouse", "With Fall & Pico Finish (+₹150)"],
+    description:
+      "Beautiful Banarasi Khadi Georgette Bandhani handloom saree in radiant rani pink, uniting intricate handloom bandhani diamond work with delicate gold jharokha pallu motifs.",
+    stock_quantity: 16,
+    images: [
+      {
+        url: "/uploads/products/product-rani-bandhani-banarasi.webp",
+        alt: "Rani pink Banarasi Khadi Georgette Bandhani handloom saree draped in studio",
+        primary: true,
+      },
+      {
+        url: "/uploads/products/product-rani-bandhani-banarasi-detail.webp",
+        alt: "Close-up of rani pink bandhani motifs and arched zari pallu",
+        primary: false,
+      },
+    ],
+  },
+  {
+    sku: "WN-SHKR-019",
+    categoryName: "Silk Sarees",
+    product_name: "Crimson Shikargah Banarasi Khadi Georgette Bandhani Saree",
+    subtitle: "Beautiful Banarasi Khadi Georgette Bandhani Handloom Saree",
+    price: 58000,
+    discount_price: null,
+    rating: 4.9,
+    review_count: 71,
+    badge: "Master Weave",
+    product_type: "saree",
+    collection_group: "Sarees",
+    fabric: "Banarasi",
+    color: "Maroon",
+    occasions: ["wedding", "festive", "gifting"],
+    is_featured: true,
+    featured_order: 5,
+    weave: "Handloom Banarasi Khadi Georgette Bandhani & Shikargah Brocade",
+    length: "5.5m Saree + 0.85m Brocade Blouse Piece",
+    care: "Dry clean only. Store wrapped in unbleached muslin.",
+    options_label: "Drape Finish",
+    options: ["With Unstitched Blouse", "With Fall & Pico Finish (+₹150)"],
+    description:
+      "Beautiful Banarasi Khadi Georgette Bandhani handloom saree featuring heirloom shikargah brocade panels in teal and antique gold—an iconic collector's saree for grand wedding celebrations.",
+    stock_quantity: 9,
+    images: [
+      {
+        url: "/uploads/products/product-crimson-shikargah-banarasi.webp",
+        alt: "Crimson shikargah Banarasi Khadi Georgette Bandhani handloom saree with teal pallu",
+        primary: true,
+      },
+      {
+        url: "/uploads/products/product-crimson-shikargah-banarasi-detail.webp",
+        alt: "Detail view of shikargah woven pallu panels on crimson handloom saree",
+        primary: false,
+      },
+    ],
+  },
+  {
+    sku: "WN-MGNT-020",
+    categoryName: "Sarees",
+    product_name: "Magenta Banarasi Khadi Georgette Bandhani Saree",
+    subtitle: "Beautiful Banarasi Khadi Georgette Bandhani Handloom Saree",
+    price: 51500,
+    discount_price: null,
+    rating: 4.8,
+    review_count: 41,
+    badge: "Handloom Bandhani",
+    product_type: "saree",
+    collection_group: "Sarees",
+    fabric: "Banarasi",
+    color: "Rani Pink",
+    occasions: ["festive", "everyday", "gifting"],
+    is_featured: true,
+    featured_order: 6,
+    weave: "Handloom Banarasi Khadi Georgette Bandhani & Kalpavriksha Pallu",
+    length: "5.5m Saree + 0.85m Blouse Piece",
+    care: "Dry clean only.",
+    options_label: "Drape Finish",
+    options: ["With Unstitched Blouse", "With Fall & Pico Finish (+₹150)"],
+    description:
+      "Beautiful Banarasi Khadi Georgette Bandhani handloom saree in vibrant magenta rose, embellished with circular bandhani medallions and an ivory Kalpavriksha heritage pallu.",
+    stock_quantity: 15,
+    images: [
+      {
+        url: "/uploads/products/product-magenta-rose-banarasi.webp",
+        alt: "Magenta rose Banarasi Khadi Georgette Bandhani handloom saree with ivory pallu",
+        primary: true,
+      },
+      {
+        url: "/uploads/products/product-magenta-rose-banarasi-detail.webp",
+        alt: "Open drape flat-lay showing full border and kalpavriksha handloom weave",
+        primary: false,
+      },
+    ],
+  },
+  {
+    sku: "WN-MRFL-021",
+    categoryName: "Silk Sarees",
+    product_name: "Maroon Floral Banarasi Khadi Georgette Bandhani Saree",
+    subtitle: "Beautiful Banarasi Khadi Georgette Bandhani Handloom Saree",
+    price: 53500,
+    discount_price: null,
+    rating: 4.9,
+    review_count: 58,
+    badge: "Handloom Bandhani",
+    product_type: "saree",
+    collection_group: "Sarees",
+    fabric: "Banarasi",
+    color: "Maroon",
+    occasions: ["wedding", "festive", "gifting"],
+    is_featured: true,
+    featured_order: 7,
+    weave: "Handloom Banarasi Khadi Georgette Bandhani & Mughal Floral Pallu",
+    length: "5.5m Saree + 0.85m Zari Blouse Piece",
+    care: "Dry clean only. Store in breathable muslin.",
+    options_label: "Drape Finish",
+    options: ["With Unstitched Blouse", "With Fall & Pico Finish (+₹150)"],
+    description:
+      "Beautiful Banarasi Khadi Georgette Bandhani handloom saree in deep wine maroon with all-over zari floral vines and a champagne Mughal garden cypress arch pallu.",
+    stock_quantity: 11,
+    images: [
+      {
+        url: "/uploads/products/product-maroon-floral-banarasi.webp",
+        alt: "Deep maroon Banarasi Khadi Georgette Bandhani handloom saree with champagne pallu",
+        primary: true,
+      },
+      {
+        url: "/uploads/products/product-maroon-floral-banarasi-detail.webp",
+        alt: "Close-up of maroon floral vine body and champagne cypress motif pallu",
+        primary: false,
+      },
+    ],
+  },
+  {
+    sku: "WN-KORA-022",
+    categoryName: "Silk Sarees",
+    product_name: "Kora Silk Saree",
+    subtitle: "Kora Silk Handloom Saree",
+    price: 11590,
+    discount_price: null,
+    rating: 4.9,
+    review_count: 34,
+    badge: "Kora Silk",
+    product_type: "saree",
+    collection_group: "Sarees",
+    fabric: "Silk",
+    color: "Purple",
+    occasions: ["festive", "wedding", "gifting"],
+    is_featured: true,
+    featured_order: 8,
+    is_active: true,
+    weave: "Handloom Kora Silk with Zari Temple Border & Butis",
+    length: "5.5m Saree + 0.85m Matching Blouse Piece",
+    care: "Dry clean only. Store wrapped in unbleached muslin.",
+    options_label: "Drape Finish",
+    options: ["With Unstitched Blouse", "With Fall & Pico Finish (+₹150)"],
+    description:
+      "Luminous Kora Silk handloom saree woven in rich purple and dusty mauve tones with delicate gold zari floral butis and an ornate contrasting temple border.",
+    stock_quantity: 14,
+    images: [
+      {
+        url: "/uploads/products/product-kora-silk-saree.webp",
+        alt: "Kora Silk handloom saree with antique gold zari border and delicate floral butis",
+        primary: true,
+      },
+    ],
+  },
+  {
+    sku: "WN-RNKT-023",
+    categoryName: "Silk Sarees",
+    product_name: "Red Gold Rangkat Banarasi Saree",
+    subtitle: "Luxurious Red, Rose & Antique Gold Zari Weave",
+    price: 55999,
+    discount_price: null,
+    rating: 4.9,
+    review_count: 29,
+    badge: "Royal Bridal",
+    product_type: "saree",
+    collection_group: "Sarees",
+    fabric: "Banarasi",
+    color: "Maroon",
+    occasions: ["wedding", "festive", "gifting"],
+    is_featured: true,
+    featured_order: 0,
+    is_active: true,
+    weave: "Rangkat Multi-Panel Diagonal Silk & Antique Gold Zari Border",
+    length: "5.5m Saree + 0.85m Brocade Blouse Piece",
+    care: "Dry clean only. Store folded in unbleached muslin away from direct sunlight.",
+    options_label: "Drape Finish",
+    options: ["With Unstitched Blouse", "With Fall & Pico Finish (+₹150)"],
+    description:
+      "Luxurious red, magenta-rose, and antique gold rangkat Banarasi silk saree featuring diagonal woven floral vines and an opulent floral brocade border—crafted for weddings and grand festive celebrations.",
+    stock_quantity: 12,
+    images: [
+      {
+        url: "/uploads/products/product-red-gold-rangkat-banarasi.webp",
+        alt: "Luxurious red and gold rangkat Banarasi silk saree display",
+        primary: true,
+      },
+      {
+        url: "/uploads/products/product-red-gold-rangkat-banarasi-motion.webp",
+        alt: "Animated showcase of red and gold rangkat Banarasi zari weave",
+        primary: false,
+      },
+    ],
+  },
 ];
 
 async function seedCatalogData() {
@@ -495,25 +827,21 @@ async function seedCatalogData() {
     await Occasion.sync({ alter: true });
     await Product.sync({ alter: true });
 
-    // 1. Seed Occasions idempotently
+    // 1. Seed & sync Occasions idempotently
     for (const occ of DEFAULT_OCCASIONS) {
-      await Occasion.findOrCreate({
+      const [occRecord, created] = await Occasion.findOrCreate({
         where: { filterKey: occ.filterKey },
         defaults: occ,
       });
+      if (!created && (occ.filterKey === "wedding" || occ.filterKey === "festive")) {
+        await occRecord.update({
+          imageUrl: occ.imageUrl,
+          altText: occ.altText,
+        });
+      }
     }
 
-    // 2. Seed Brands idempotently
-    const brandMap = new Map();
-    for (const br of DEFAULT_BRANDS) {
-      const [brandRecord] = await Brand.findOrCreate({
-        where: { brand_name: br.brand_name },
-        defaults: br,
-      });
-      brandMap.set(br.brand_name, brandRecord.brand_id);
-    }
-
-    // 3. Seed Categories idempotently
+    // 2. Seed Categories idempotently
     const categoryMap = new Map();
     for (const cat of DEFAULT_CATEGORIES) {
       const [record] = await Category.findOrCreate({
@@ -526,28 +854,26 @@ async function seedCatalogData() {
       categoryMap.set(cat.category_name, record.category_id);
     }
 
-    // 4. Seed Curated Products + ProductImages idempotently
+    // 3. Seed Curated Products + ProductImages idempotently
     for (const item of DEFAULT_PRODUCTS) {
-      const { categoryName, brandName, images, ...productFields } = item;
+      const { categoryName, images, ...productFields } = item;
       const categoryId = categoryMap.get(categoryName);
-      const brandId = brandMap.get(brandName || "WeaveNest") ?? null;
 
       const [productRecord, created] = await Product.findOrCreate({
         where: { sku: item.sku },
         defaults: {
           ...productFields,
           category_id: categoryId,
-          brand_id: productFields.brand_id ?? brandId,
-          is_active: true,
+          is_active: productFields.is_active ?? true,
         },
       });
 
       if (!created) {
         await productRecord.update({
           ...productFields,
+          discount_price: productFields.discount_price ?? null,
           category_id: categoryId,
-          brand_id: productRecord.brand_id ?? productFields.brand_id ?? brandId,
-          is_active: true,
+          is_active: productFields.is_active ?? true,
         });
       }
 

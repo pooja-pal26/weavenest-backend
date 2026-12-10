@@ -17,7 +17,6 @@ const countryRoutes = require("./routes/countryRoutes");
 const stateRoutes = require("./routes/stateRoutes");
 const cityRoutes = require("./routes/cityRoutes");
 const categoryRoutes = require("./routes/categoryRoutes");
-const brandRoutes = require("./routes/brandRoutes");
 const productRoutes = require("./routes/productRoutes");
 const colorRoutes = require("./routes/colorRoutes");
 const sizeRoutes = require("./routes/sizeRoutes");
@@ -83,9 +82,8 @@ app.use("/api/countries", countryRoutes);
 app.use("/api/states", stateRoutes);
 app.use("/api/cities", cityRoutes);
 
-// 3. Catalog (Categories, Brands, Products, Colors, Sizes, Images, Variants)
+// 3. Catalog (Categories, Products, Colors, Sizes, Images, Variants)
 app.use("/api/categories", categoryRoutes);
-app.use("/api/brands", brandRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/colors", colorRoutes);
 app.use("/api/sizes", sizeRoutes);

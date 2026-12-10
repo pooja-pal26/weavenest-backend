@@ -2,7 +2,6 @@ const { Op } = require("sequelize");
 const {
     Product,
     Category,
-    Brand,
     ProductImage,
     ProductVariant,
     Color,
@@ -18,11 +17,6 @@ const productSummaryIncludes = [
         attributes: ["category_id", "category_name"],
     },
     {
-        model: Brand,
-        as: "brand",
-        attributes: ["brand_id", "brand_name", "logo_url"],
-    },
-    {
         model: ProductImage,
         as: "images",
         attributes: ["image_id", "image_url", "alt_text", "display_order", "is_primary"],
@@ -35,7 +29,6 @@ const getAllProducts = async (req, res) => {
         const {
             search,
             category_id,
-            brand_id,
             min_price,
             max_price,
             is_active,
@@ -56,7 +49,7 @@ const getAllProducts = async (req, res) => {
             whereClause.is_active = is_active === "true";
         }
 
-        // Featured filter (e.g. "Loved for the details")
+        // Featured filter (e.g. "Discover Our Signature Weaves")
         if (is_featured !== undefined) {
             whereClause.is_featured = is_featured === "true";
         }
@@ -86,19 +79,6 @@ const getAllProducts = async (req, res) => {
             whereClause.category_id = category_id;
         }
 
-        // Brand filter (single ID or comma-separated IDs like Flipkart multi-brand facets)
-        if (brand_id && String(brand_id).trim()) {
-            const brandIds = String(brand_id)
-                .split(",")
-                .map((id) => id.trim())
-                .filter((id) => /^[1-9]\d*$/.test(id));
-            if (brandIds.length === 1) {
-                whereClause.brand_id = brandIds[0];
-            } else if (brandIds.length > 1) {
-                whereClause.brand_id = { [Op.in]: brandIds };
-            }
-        }
-
         // Price range filter
         if (min_price || max_price) {
             whereClause.price = {};
@@ -110,19 +90,13 @@ const getAllProducts = async (req, res) => {
             }
         }
 
-        // Search across product attributes, matching brands, and matching categories
+        // Search across product attributes and matching categories
         if (search && search.trim()) {
             const query = `%${search.trim()}%`;
-            const [matchedBrands, matchedCategories] = await Promise.all([
-                Brand.findAll({
-                    where: { brand_name: { [Op.iLike]: query } },
-                    attributes: ["brand_id"],
-                }),
-                Category.findAll({
-                    where: { category_name: { [Op.iLike]: query } },
-                    attributes: ["category_id"],
-                }),
-            ]);
+            const matchedCategories = await Category.findAll({
+                where: { category_name: { [Op.iLike]: query } },
+                attributes: ["category_id"],
+            });
 
             const orConditions = [
                 { product_name: { [Op.iLike]: query } },
@@ -133,11 +107,6 @@ const getAllProducts = async (req, res) => {
                 { sku: { [Op.iLike]: query } },
             ];
 
-            if (matchedBrands.length > 0) {
-                orConditions.push({
-                    brand_id: { [Op.in]: matchedBrands.map((b) => b.brand_id) },
-                });
-            }
             if (matchedCategories.length > 0) {
                 orConditions.push({
                     category_id: { [Op.in]: matchedCategories.map((c) => c.category_id) },
@@ -225,11 +194,6 @@ const getProductById = async (req, res) => {
                     model: Category,
                     as: "category",
                     attributes: ["category_id", "category_name", "description"],
-                },
-                {
-                    model: Brand,
-                    as: "brand",
-                    attributes: ["brand_id", "brand_name", "logo_url"],
                 },
                 {
                     model: ProductImage,
@@ -332,7 +296,6 @@ const createProduct = async (req, res) => {
     try {
         const {
             category_id,
-            brand_id,
             product_name,
             subtitle,
             description,
@@ -434,20 +397,8 @@ const createProduct = async (req, res) => {
             });
         }
 
-        // Check if brand exists (if provided)
-        if (brand_id) {
-            const brandExists = await Brand.findByPk(brand_id);
-            if (!brandExists) {
-                return res.status(400).json({
-                    success: false,
-                    message: `Brand with ID ${brand_id} does not exist`,
-                });
-            }
-        }
-
         const newProduct = await Product.create({
             category_id,
-            brand_id: brand_id || null,
             product_name: String(product_name).trim(),
             subtitle: hasNonEmptyText(subtitle) ? String(subtitle).trim() : null,
             description: String(description).trim(),
@@ -512,7 +463,7 @@ const createProduct = async (req, res) => {
         if (error.name === "SequelizeForeignKeyConstraintError") {
             return res.status(400).json({
                 success: false,
-                message: "Invalid category_id or brand_id referenced",
+                message: "Invalid category_id referenced",
             });
         }
 
@@ -546,7 +497,6 @@ const updateProduct = async (req, res) => {
 
         const {
             category_id,
-            brand_id,
             product_name,
             subtitle,
             description,
@@ -645,17 +595,6 @@ const updateProduct = async (req, res) => {
             }
         }
 
-        // Check Brand existence
-        if (brand_id && brand_id !== product.brand_id) {
-            const brandExists = await Brand.findByPk(brand_id);
-            if (!brandExists) {
-                return res.status(400).json({
-                    success: false,
-                    message: `Brand with ID ${brand_id} does not exist`,
-                });
-            }
-        }
-
         const nextIsActive = is_active !== undefined ? Boolean(is_active) : product.is_active;
         if (nextIsActive) {
             const hasValidImage = await ensurePrimaryImageForActivation(product.product_id, image_url);
@@ -669,7 +608,6 @@ const updateProduct = async (req, res) => {
 
         await product.update({
             category_id: category_id ?? product.category_id,
-            brand_id: brand_id !== undefined ? (brand_id || null) : product.brand_id,
             product_name: product_name !== undefined ? String(product_name).trim() : product.product_name,
             subtitle: subtitle !== undefined ? (hasNonEmptyText(subtitle) ? String(subtitle).trim() : null) : product.subtitle,
             description: description !== undefined ? String(description).trim() : product.description,

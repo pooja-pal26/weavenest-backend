@@ -3,6 +3,7 @@ const {
     sequelize,
     Order,
     OrderItem,
+    Payment,
     Product,
     User,
     Address,
@@ -104,6 +105,36 @@ const orderIncludes = [
             },
         ],
     },
+    {
+        model: Payment,
+        as: "payments",
+        required: false,
+        attributes: [
+            "payment_id",
+            "gateway",
+            "razorpay_order_id",
+            "razorpay_payment_id",
+            "payment_method",
+            "gateway_method",
+            "amount",
+            "currency",
+            "status",
+            "vpa",
+            "bank",
+            "wallet",
+            "card_network",
+            "card_last4",
+            "acquirer_rrn",
+            "payer_email",
+            "payer_contact",
+            "gateway_fee",
+            "gateway_tax",
+            "error_code",
+            "error_description",
+            "paid_at",
+            "created_at",
+        ],
+    },
 ];
 
 // Helper to generate unique order number (e.g. WN-20261119-8472)
@@ -193,6 +224,9 @@ const placeOrderRecord = async ({
     razorpay_order_id = null,
     razorpay_payment_id = null,
     razorpay_signature = null,
+    paid_at = null,
+    payment_details = null,
+    payment_record = null,
     tracking_note = null,
     shipping_charge = 0,
     discount_amount = 0,
@@ -349,6 +383,24 @@ const placeOrderRecord = async ({
         const initialCheckpoint = buildTrackingCheckpoint("pending", {
             note: tracking_note || undefined,
         });
+        const resolvedPaidAt =
+            paid_at ? new Date(paid_at) : payment_status === "paid" ? new Date() : null;
+
+        const orderUser = user_id
+            ? await User.findByPk(user_id, {
+                  attributes: ["email", "phone"],
+                  transaction,
+              })
+            : null;
+
+        const isCodOrder = /cod|cash\s*on\s*delivery/i.test(String(resolvedPaymentMethod || ""));
+        const resolvedGateway =
+            payment_record?.gateway ||
+            (razorpay_payment_id ? "razorpay" : isCodOrder ? "cod" : "online");
+        const resolvedGatewayMethod =
+            payment_record?.gateway_method ||
+            (isCodOrder ? "cash" : razorpay_payment_id ? null : String(resolvedPaymentMethod || "online").toLowerCase().slice(0, 50));
+
         const newOrder = await Order.create(
             {
                 user_id,
@@ -368,6 +420,19 @@ const placeOrderRecord = async ({
                 razorpay_order_id,
                 razorpay_payment_id,
                 razorpay_signature,
+                paid_at: resolvedPaidAt,
+                payment_details:
+                    payment_details ||
+                    (isCodOrder
+                        ? {
+                              gateway: "cod",
+                              gateway_method: "cash",
+                              status: payment_status,
+                              amount: Number(totalAmount.toFixed(2)),
+                              currency: "INR",
+                              paid_at: resolvedPaidAt ? resolvedPaidAt.toISOString() : null,
+                          }
+                        : null),
                 courier_partner: "WeaveNest Express",
                 current_location: initialCheckpoint.location,
                 estimated_delivery: defaultEstimatedDeliveryDate(),
@@ -381,6 +446,43 @@ const placeOrderRecord = async ({
             order_id: newOrder.order_id,
         }));
         await OrderItem.bulkCreate(itemsWithOrderId, { transaction });
+
+        const pr = payment_record || {};
+        await Payment.create(
+            {
+                order_id: newOrder.order_id,
+                user_id,
+                gateway: resolvedGateway,
+                razorpay_order_id: razorpay_order_id || pr.razorpay_order_id || null,
+                razorpay_payment_id: razorpay_payment_id || pr.razorpay_payment_id || null,
+                razorpay_signature: razorpay_signature || pr.razorpay_signature || null,
+                payment_method: resolvedPaymentMethod || (isCodOrder ? "Cash on Delivery" : "Online"),
+                gateway_method: resolvedGatewayMethod,
+                amount: Number((pr.amount ?? totalAmount).toFixed(2)),
+                amount_paise: pr.amount_paise ?? Math.round(totalAmount * 100),
+                currency: pr.currency || "INR",
+                status:
+                    pr.status ||
+                    (payment_status === "paid"
+                        ? resolvedGateway === "razorpay"
+                            ? "captured"
+                            : "paid"
+                        : payment_status || "pending"),
+                vpa: pr.vpa || null,
+                bank: pr.bank || null,
+                wallet: pr.wallet || null,
+                card_network: pr.card_network || null,
+                card_last4: pr.card_last4 || null,
+                acquirer_rrn: pr.acquirer_rrn || null,
+                payer_email: pr.payer_email || orderUser?.email || null,
+                payer_contact: pr.payer_contact || orderUser?.phone || null,
+                gateway_fee: pr.gateway_fee ?? null,
+                gateway_tax: pr.gateway_tax ?? null,
+                gateway_response: pr.gateway_response || null,
+                paid_at: pr.paid_at || resolvedPaidAt,
+            },
+            { transaction }
+        );
 
         if (clear_cart) {
             await CartItem.destroy({ where: { user_id }, transaction });
@@ -617,10 +719,56 @@ const updatePaymentStatus = async (req, res) => {
             });
         }
 
-        const order = await Order.findByPk(id);
+        const order = await Order.findByPk(id, {
+            include: [{ model: User, as: "user", attributes: ["email", "phone"] }],
+        });
         if (!order) return res.status(404).json({ success: false, message: "Order not found" });
 
-        await order.update({ payment_status });
+        const nextPaidAt =
+            payment_status === "paid" ? (order.paid_at || new Date()) : order.paid_at;
+        await order.update({ payment_status, paid_at: nextPaidAt });
+
+        const existingPayment = await Payment.findOne({
+            where: { order_id: order.order_id },
+            order: [["created_at", "DESC"]],
+        });
+        const isCodOrder = /cod|cash\s*on\s*delivery/i.test(String(order.payment_method || ""));
+        const resolvedGateway = order.razorpay_payment_id
+            ? "razorpay"
+            : isCodOrder
+            ? "cod"
+            : "online";
+        const mappedPaymentStatus =
+            payment_status === "paid"
+                ? resolvedGateway === "razorpay"
+                    ? "captured"
+                    : "paid"
+                : payment_status;
+
+        if (existingPayment) {
+            await existingPayment.update({
+                status: mappedPaymentStatus,
+                paid_at: payment_status === "paid" ? (existingPayment.paid_at || nextPaidAt) : existingPayment.paid_at,
+            });
+        } else {
+            await Payment.create({
+                order_id: order.order_id,
+                user_id: order.user_id,
+                gateway: resolvedGateway,
+                razorpay_order_id: order.razorpay_order_id || null,
+                razorpay_payment_id: order.razorpay_payment_id || null,
+                razorpay_signature: order.razorpay_signature || null,
+                payment_method: order.payment_method || "Cash on Delivery",
+                gateway_method: isCodOrder ? "cash" : resolvedGateway,
+                amount: Number(order.total_amount || 0),
+                amount_paise: Math.round(Number(order.total_amount || 0) * 100),
+                currency: "INR",
+                status: mappedPaymentStatus,
+                payer_email: order.user?.email || null,
+                payer_contact: order.user?.phone || null,
+                paid_at: payment_status === "paid" ? nextPaidAt : null,
+            });
+        }
 
         return res.status(200).json({ success: true, message: "Payment status updated successfully", data: order });
     } catch (error) {
@@ -714,6 +862,10 @@ const buildInvoicePayload = (order) => {
         order_status: order.order_status,
         payment_method: order.payment_method || "cod",
         payment_status: order.payment_status || "paid",
+        razorpay_order_id: order.razorpay_order_id || null,
+        razorpay_payment_id: order.razorpay_payment_id || null,
+        paid_at: order.paid_at || null,
+        payment_details: order.payment_details || null,
         seller: {
             name: "The WeaveNest Atelier",
             address: "Varanasi Handloom Cluster, Uttar Pradesh, India",
@@ -834,6 +986,7 @@ const renderInvoiceHtml = (inv) => {
       ${inv.totals.discount_amount > 0 ? `<div class="inv-totals-row" style="color:#1f7a3e;"><span>Discount</span><span>-${fmtInr(inv.totals.discount_amount)}</span></div>` : ""}
       <div class="inv-totals-row inv-totals-grand"><span>Grand Total</span><span>${fmtInr(inv.totals.total_amount)}</span></div>
       <div class="inv-totals-row" style="color:#6e5344;font-size:12px;"><span>Payment</span><span>${escapeHtml(String(inv.payment_method).toUpperCase())} (${escapeHtml(inv.payment_status)})</span></div>
+      ${inv.razorpay_payment_id ? `<div class="inv-totals-row" style="color:#6e5344;font-size:11px;"><span>Transaction ID</span><span>${escapeHtml(inv.razorpay_payment_id)}</span></div>` : ""}
     </div>
     <div class="inv-foot">This is a computer-generated invoice for your delivered WeaveNest order.</div>
   </div>

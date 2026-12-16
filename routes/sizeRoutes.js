@@ -1,5 +1,7 @@
 const express = require("express");
 const router = express.Router();
+const { protect } = require("../middleware/authMiddleware");
+const { isAdmin } = require("../middleware/roleMiddleware");
 
 const {
     getAllSizes,
@@ -12,9 +14,9 @@ const {
 
 router.get("/", getAllSizes);
 router.get("/:id", getSizeById);
-router.post("/", createSize);
-router.put("/:id", updateSize);
-router.delete("/:id", deleteSize);
-router.delete("/", deleteAllSizes);
+router.post("/", protect, isAdmin, createSize);
+router.put("/:id", protect, isAdmin, updateSize);
+router.delete("/:id", protect, isAdmin, deleteSize);
+router.delete("/", protect, isAdmin, deleteAllSizes);
 
 module.exports = router;

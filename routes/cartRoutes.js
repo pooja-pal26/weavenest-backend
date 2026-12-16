@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
-const { attachOptionalUser } = require("../middleware/authMiddleware");
+const { protect, attachOptionalUser } = require("../middleware/authMiddleware");
+const { isAdmin, requireSelfOrAdmin } = require("../middleware/roleMiddleware");
 
 const {
   getAllCartItems,
@@ -20,13 +21,13 @@ router.get("/current", attachOptionalUser, getCurrentCart);
 router.delete("/current", attachOptionalUser, clearCurrentCart);
 
 // GET all cart items (admin)
-router.get("/", getAllCartItems);
+router.get("/", protect, isAdmin, getAllCartItems);
 
-// GET specific item by ID
-router.get("/item/:id", getCartItemById);
+// GET specific item by ID (admin)
+router.get("/item/:id", protect, isAdmin, getCartItemById);
 
-// GET user cart by user ID
-router.get("/:userId", attachOptionalUser, getUserCart);
+// GET user cart by user ID (owner or admin)
+router.get("/:userId", protect, requireSelfOrAdmin("userId"), getUserCart);
 
 // POST add or set item in cart
 router.post("/", attachOptionalUser, addToCart);
@@ -34,13 +35,13 @@ router.post("/", attachOptionalUser, addToCart);
 // PUT update quantity by item ID
 router.put("/:id", attachOptionalUser, updateCartItemQuantity);
 
-// DELETE clear all items for a user (must be before /:id)
-router.delete("/user/:userId", attachOptionalUser, clearUserCart);
+// DELETE clear all items for a user (owner or admin, must be before /:id)
+router.delete("/user/:userId", protect, requireSelfOrAdmin("userId"), clearUserCart);
 
 // DELETE remove single item by ID
 router.delete("/:id", attachOptionalUser, removeCartItem);
 
 // DELETE all cart items (admin)
-router.delete("/", deleteAllCartItems);
+router.delete("/", protect, isAdmin, deleteAllCartItems);
 
 module.exports = router;

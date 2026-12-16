@@ -1,5 +1,7 @@
 const express = require("express");
 const router = express.Router();
+const { protect } = require("../middleware/authMiddleware");
+const { isAdmin, requireSelfOrAdmin } = require("../middleware/roleMiddleware");
 
 const {
     getAllWishlists,
@@ -11,21 +13,21 @@ const {
 } = require("../controllers/wishlistController");
 
 // GET all wishlist items (admin)
-router.get("/", getAllWishlists);
+router.get("/", protect, isAdmin, getAllWishlists);
 
-// GET specific wishlist item by ID
-router.get("/item/:id", getWishlistItemById);
+// GET specific wishlist item by ID (admin)
+router.get("/item/:id", protect, isAdmin, getWishlistItemById);
 
-// GET user wishlist by user ID
-router.get("/:userId", getUserWishlist);
+// GET user wishlist by user ID (owner or admin)
+router.get("/:userId", protect, requireSelfOrAdmin("userId"), getUserWishlist);
 
-// POST toggle item in wishlist
-router.post("/", toggleWishlist);
+// POST toggle item in wishlist (authenticated)
+router.post("/", protect, toggleWishlist);
 
-// DELETE remove single item by ID
-router.delete("/:id", removeWishlistItem);
+// DELETE remove single item by ID (authenticated)
+router.delete("/:id", protect, removeWishlistItem);
 
 // DELETE all wishlist items (admin)
-router.delete("/", deleteAllWishlistItems);
+router.delete("/", protect, isAdmin, deleteAllWishlistItems);
 
 module.exports = router;

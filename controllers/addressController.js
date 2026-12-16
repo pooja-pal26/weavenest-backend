@@ -1,6 +1,12 @@
 const { Op } = require("sequelize");
 const { Address, User, Country, State, City } = require("../model");
 
+function isOwnerOrAdmin(req, ownerUserId) {
+    if (!req.user) return false;
+    if (String(req.user.role || "").trim().toLowerCase() === "admin") return true;
+    return Number(req.user.user_id) === Number(ownerUserId);
+}
+
 async function resolveLocationFields({
     country_id,
     state_id,
@@ -212,6 +218,13 @@ const getAddressById = async (req, res) => {
             });
         }
 
+        if (!isOwnerOrAdmin(req, address.user_id)) {
+            return res.status(403).json({
+                success: false,
+                message: "Access denied. You can only access your own addresses.",
+            });
+        }
+
         return res.status(200).json({
             success: true,
             message: "Address fetched successfully",
@@ -374,6 +387,13 @@ const updateAddress = async (req, res) => {
             return res.status(404).json({
                 success: false,
                 message: "Address not found",
+            });
+        }
+
+        if (!isOwnerOrAdmin(req, address.user_id)) {
+            return res.status(403).json({
+                success: false,
+                message: "Access denied. You can only modify your own addresses.",
             });
         }
 
@@ -546,6 +566,13 @@ const setDefaultAddress = async (req, res) => {
             });
         }
 
+        if (!isOwnerOrAdmin(req, address.user_id)) {
+            return res.status(403).json({
+                success: false,
+                message: "Access denied. You can only update your own addresses.",
+            });
+        }
+
         // Unset previous default address for this user
         await Address.update(
             { is_default: false },
@@ -587,6 +614,13 @@ const deleteAddress = async (req, res) => {
             return res.status(404).json({
                 success: false,
                 message: "Address not found",
+            });
+        }
+
+        if (!isOwnerOrAdmin(req, address.user_id)) {
+            return res.status(403).json({
+                success: false,
+                message: "Access denied. You can only delete your own addresses.",
             });
         }
 

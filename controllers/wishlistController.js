@@ -44,8 +44,10 @@ const getUserWishlist = async (req, res) => {
 const toggleWishlist = async (req, res) => {
     try {
         const { user_id, product_id } = req.body;
+        const isAdmin = String(req.user?.role || "").trim().toLowerCase() === "admin";
+        const effectiveUserId = isAdmin ? (user_id || req.user?.user_id) : req.user?.user_id;
 
-        if (!user_id || !product_id) {
+        if (!effectiveUserId || !product_id) {
             return res.status(400).json({ success: false, message: "user_id and product_id are required" });
         }
 
@@ -54,7 +56,7 @@ const toggleWishlist = async (req, res) => {
             return res.status(404).json({ success: false, message: "Product not found" });
         }
 
-        const existing = await Wishlist.findOne({ where: { user_id, product_id } });
+        const existing = await Wishlist.findOne({ where: { user_id: effectiveUserId, product_id } });
 
         if (existing) {
             await existing.destroy();
@@ -65,7 +67,7 @@ const toggleWishlist = async (req, res) => {
             });
         }
 
-        const newItem = await Wishlist.create({ user_id, product_id });
+        const newItem = await Wishlist.create({ user_id: effectiveUserId, product_id });
         const populatedItem = await Wishlist.findByPk(newItem.wishlist_id, {
             include: [productInclude],
         });
@@ -88,6 +90,11 @@ const removeWishlistItem = async (req, res) => {
         const item = await Wishlist.findByPk(id);
         if (!item) {
             return res.status(404).json({ success: false, message: "Wishlist item not found" });
+        }
+
+        const isAdmin = String(req.user?.role || "").trim().toLowerCase() === "admin";
+        if (!isAdmin && Number(item.user_id) !== Number(req.user?.user_id)) {
+            return res.status(403).json({ success: false, message: "Access denied" });
         }
 
         await item.destroy();

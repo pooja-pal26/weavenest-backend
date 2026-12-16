@@ -198,13 +198,21 @@ const getUserOrders = async (req, res) => {
     }
 };
 
-// GET order by ID
+// GET order by ID (Protected: owner or admin)
 const getOrderById = async (req, res) => {
     try {
         const { id } = req.params;
         const order = await Order.findByPk(id, { include: orderIncludes });
 
         if (!order) return res.status(404).json({ success: false, message: "Order not found" });
+
+        const isAdmin = String(req.user?.role || "").trim().toLowerCase() === "admin";
+        if (!isAdmin && Number(order.user_id) !== Number(req.user?.user_id)) {
+            return res.status(403).json({
+                success: false,
+                message: "Access denied. You can only view your own orders.",
+            });
+        }
 
         return res.status(200).json({ success: true, data: order });
     } catch (error) {
@@ -230,6 +238,7 @@ const placeOrderRecord = async ({
     tracking_note = null,
     shipping_charge = 0,
     discount_amount = 0,
+    coupon_code = null,
     items,
     clear_cart = true,
 }) => {
@@ -318,7 +327,20 @@ const placeOrderRecord = async ({
             activePaymentLabels[0] ||
             null;
 
-        const totalAmount = Math.max(0, subtotal + computedShipping - Number(discount_amount));
+        let resolvedDiscountAmount = Number(discount_amount || 0);
+        if (coupon_code) {
+            const { validateAndComputeCoupon } = require("../utils/couponHelper");
+            const couponRes = validateAndComputeCoupon(coupon_code, subtotal);
+            if (!couponRes.valid) {
+                await transaction.rollback();
+                const err = new Error(couponRes.message);
+                err.status = 400;
+                throw err;
+            }
+            resolvedDiscountAmount = couponRes.discountAmount;
+        }
+
+        const totalAmount = Math.max(0, subtotal + computedShipping - resolvedDiscountAmount);
         const orderNumber = generateOrderNumber();
 
         let linkedAddressId =
@@ -409,7 +431,7 @@ const placeOrderRecord = async ({
                 payment_status,
                 subtotal: Number(subtotal.toFixed(2)),
                 shipping_charge: Number(computedShipping.toFixed(2)),
-                discount_amount: Number(Number(discount_amount).toFixed(2)),
+                discount_amount: Number(Number(resolvedDiscountAmount).toFixed(2)),
                 total_amount: Number(totalAmount.toFixed(2)),
                 shipping_address,
                 shipping_address_id: linkedAddressId,

@@ -1,12 +1,12 @@
 const { Sequelize } = require("sequelize");
 const sequelize = require("../config/database");
 
-// Import all models
-const User = require("./User");
+// Import all models (exact case-sensitive paths for Linux)
+const User = require("./user");
 const Country = require("./Country");
 const State = require("./State");
 const City = require("./City");
-const Address = require("./Address");
+const Address = require("./address");
 const Category = require("./Category");
 const Product = require("./Product");
 const Color = require("./Color");

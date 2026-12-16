@@ -822,18 +822,17 @@ const DEFAULT_PRODUCTS = [
 ];
 
 async function seedCatalogData() {
+  const updateExisting = process.argv.includes("--update-existing");
   try {
     await sequelize.authenticate();
-    await Occasion.sync({ alter: true });
-    await Product.sync({ alter: true });
 
-    // 1. Seed & sync Occasions idempotently
+    // 1. Seed Occasions idempotently
     for (const occ of DEFAULT_OCCASIONS) {
       const [occRecord, created] = await Occasion.findOrCreate({
         where: { filterKey: occ.filterKey },
         defaults: occ,
       });
-      if (!created && (occ.filterKey === "wedding" || occ.filterKey === "festive")) {
+      if (!created && updateExisting) {
         await occRecord.update({
           imageUrl: occ.imageUrl,
           altText: occ.altText,
@@ -868,7 +867,7 @@ async function seedCatalogData() {
         },
       });
 
-      if (!created) {
+      if (!created && updateExisting) {
         await productRecord.update({
           ...productFields,
           discount_price: productFields.discount_price ?? null,

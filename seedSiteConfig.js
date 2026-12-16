@@ -48,8 +48,8 @@ const DEFAULT_SITE_CONFIG = {
       },
       items: [
         {
-          label: "All Suits & Sets",
-          filter: { category: "Suits & Sets", title: "Suits & Sets", subtitle: "Tailored heritage silhouettes" },
+          label: "Suits & Black Pottery",
+          filter: { occasion: "gifting", title: "Our Diwali Gifts", subtitle: "Meaningful festive keepsakes & black pottery" },
           tag: "Curated",
         },
         {
@@ -114,7 +114,6 @@ const DEFAULT_SITE_CONFIG = {
 async function seedSiteConfig() {
   try {
     await sequelize.authenticate();
-    await SiteConfig.sync({ alter: true });
 
     const existingCount = await SiteConfig.count();
     if (existingCount === 0) {

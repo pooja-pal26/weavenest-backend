@@ -1,6 +1,7 @@
 const crypto = require("crypto");
 const { User } = require("../model");
 const { isAdmin, authorizeRoles } = require("./roleMiddleware");
+const { getJwtSecret } = require("../config/env");
 
 // Try loading 'jsonwebtoken' if installed; otherwise fallback to native Node.js crypto
 let jwtLib;
@@ -71,7 +72,7 @@ const protect = async (req, res, next) => {
             });
         }
 
-        const secret = process.env.JWT_SECRET || "weavenest_super_secret_jwt_key_2026_production";
+        const secret = getJwtSecret();
 
         // Verify token using jsonwebtoken or native crypto fallback
         const decoded = jwtLib
@@ -139,7 +140,7 @@ const attachOptionalUser = async (req, res, next) => {
 
         if (!token) return next();
 
-        const secret = process.env.JWT_SECRET || "weavenest_super_secret_jwt_key_2026_production";
+        const secret = getJwtSecret();
         const decoded = jwtLib
             ? jwtLib.verify(token, secret)
             : verifyTokenNative(token, secret);

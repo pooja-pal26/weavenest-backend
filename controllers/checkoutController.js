@@ -12,6 +12,7 @@ const {
 } = require("../model");
 const { buildCartSnapshot, resolveCartOwner } = require("./cartController");
 const { placeOrderRecord } = require("./orderController");
+const { validateAndComputeCoupon } = require("../utils/couponHelper");
 
 function sanitizeCheckoutConfig(configRecord) {
   if (!configRecord) return null;
@@ -349,7 +350,7 @@ const createRazorpayOrder = async (req, res) => {
       });
     }
 
-    const { items = [], payment_method = "Razorpay", discount_amount = 0 } = req.body || {};
+    const { items = [], payment_method = "Razorpay", discount_amount = 0, coupon_code = "" } = req.body || {};
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({
         success: false,
@@ -375,6 +376,18 @@ const createRazorpayOrder = async (req, res) => {
       subtotal += Number(product.discount_price ?? product.price);
     }
 
+    let resolvedDiscount = Number(discount_amount || 0);
+    if (coupon_code) {
+      const couponCheck = validateAndComputeCoupon(coupon_code, subtotal);
+      if (!couponCheck.valid) {
+        return res.status(400).json({
+          success: false,
+          message: couponCheck.message,
+        });
+      }
+      resolvedDiscount = couponCheck.discountAmount;
+    }
+
     const checkoutCfg = await CheckoutConfig.findOne({
       where: { is_active: true },
       order: [
@@ -385,7 +398,7 @@ const createRazorpayOrder = async (req, res) => {
     const freeThreshold = checkoutCfg ? Number(checkoutCfg.free_shipping_threshold || 0) : 0;
     const standardFee = checkoutCfg ? Number(checkoutCfg.standard_shipping_fee || 0) : 0;
     const shippingCharge = checkoutCfg ? (subtotal >= freeThreshold ? 0 : standardFee) : 0;
-    const totalAmount = Math.max(0, subtotal + shippingCharge - Number(discount_amount || 0));
+    const totalAmount = Math.max(0, subtotal + shippingCharge - resolvedDiscount);
     const amountPaise = Math.round(totalAmount * 100);
 
     if (amountPaise < 100) {
@@ -758,12 +771,58 @@ const getAdminPaymentHistory = async (req, res) => {
   }
 };
 
+// POST /api/checkout/validate-coupon
+const validateCoupon = async (req, res) => {
+  try {
+    const { code = "", items = [], subtotal: clientSubtotal = 0 } = req.body || {};
+    let subtotal = Number(clientSubtotal || 0);
+
+    if (Array.isArray(items) && items.length > 0) {
+      let computed = 0;
+      for (const item of items) {
+        const pid = Number(item?.product_id ?? item?.id);
+        if (Number.isFinite(pid) && pid > 0) {
+          const product = await Product.findByPk(pid);
+          if (product && product.is_active) {
+            const qty = Math.max(1, Number(item?.quantity ?? item?.qty ?? 1));
+            computed += Number(product.discount_price ?? product.price) * qty;
+          }
+        }
+      }
+      if (computed > 0) subtotal = computed;
+    }
+
+    const result = validateAndComputeCoupon(code, subtotal);
+    if (!result.valid) {
+      return res.status(400).json({
+        success: false,
+        message: result.message,
+        data: result,
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: result.message,
+      data: result,
+    });
+  } catch (error) {
+    console.error("Error validating coupon:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Could not validate coupon right now.",
+      error: error.message,
+    });
+  }
+};
+
 module.exports = {
   getCheckoutConfig,
   updateCheckoutConfig,
   getCheckoutBootstrap,
   reverseGeocode,
   searchLocation,
+  validateCoupon,
   createRazorpayOrder,
   verifyRazorpayPaymentAndPlaceOrder,
   recordRazorpayPaymentFailure,

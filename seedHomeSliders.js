@@ -67,16 +67,32 @@ const DEFAULT_SLIDES = [
 async function seedHomeSliders() {
   try {
     await sequelize.authenticate();
-    await HomeSlider.sync({ alter: true });
 
     const existingCount = await HomeSlider.count();
-    if (existingCount > 0) {
-      console.log(`home_sliders already has ${existingCount} record(s); skipping seed.`);
+    if (existingCount === 0) {
+      const created = await HomeSlider.bulkCreate(DEFAULT_SLIDES);
+      console.log(`Seeded ${created.length} HomeSlider records successfully.`);
       return;
     }
 
-    const created = await HomeSlider.bulkCreate(DEFAULT_SLIDES);
-    console.log(`Seeded ${created.length} HomeSlider records successfully.`);
+    for (const def of DEFAULT_SLIDES) {
+      const existing = await HomeSlider.findOne({
+        where: { mediaUrl: def.mediaUrl },
+      });
+      if (existing) {
+        await existing.update({
+          title: def.title,
+          description: def.description,
+          mediaType: def.mediaType,
+          thumbnailUrl: def.thumbnailUrl,
+          order: def.order,
+          isActive: true,
+        });
+      } else {
+        await HomeSlider.create(def);
+      }
+    }
+    console.log(`Synced all ${DEFAULT_SLIDES.length} HomeSlider records (home-short.mp4 at order 1).`);
   } catch (error) {
     console.error("HomeSlider seed failed:", error.message || error);
     process.exitCode = 1;

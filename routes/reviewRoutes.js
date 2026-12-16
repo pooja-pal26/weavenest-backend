@@ -1,5 +1,7 @@
 const express = require("express");
 const router = express.Router();
+const { protect } = require("../middleware/authMiddleware");
+const { isAdmin } = require("../middleware/roleMiddleware");
 
 const {
     getAllReviews,
@@ -13,10 +15,10 @@ const {
 
 router.get("/", getAllReviews);
 router.get("/:id", getReviewById);
-router.post("/", createReview);
-router.put("/:id", updateReview);
-router.patch("/:id/approve", toggleReviewApproval);
-router.delete("/:id", deleteReview);
-router.delete("/", deleteAllReviews);
+router.post("/", protect, createReview);
+router.put("/:id", protect, isAdmin, updateReview);
+router.patch("/:id/approve", protect, isAdmin, toggleReviewApproval);
+router.delete("/:id", protect, isAdmin, deleteReview);
+router.delete("/", protect, isAdmin, deleteAllReviews);
 
 module.exports = router;

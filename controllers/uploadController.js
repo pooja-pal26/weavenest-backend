@@ -13,8 +13,8 @@ const uploadSingle = (req, res) => {
             });
         }
 
-        // Construct full accessible public URL
-        const fileUrl = `${req.protocol}://${req.get("host")}/uploads/${req.file.filename}`;
+        // Store and return domain-agnostic relative /uploads/ path so HTTPS reverse proxy never mismatches
+        const fileUrl = `/uploads/${req.file.filename}`;
 
         return res.status(201).json({
             success: true,
@@ -51,7 +51,7 @@ const uploadMultiple = (req, res) => {
             filename: file.filename,
             original_name: file.originalname,
             size: file.size,
-            url: `${req.protocol}://${req.get("host")}/uploads/${file.filename}`,
+            url: `/uploads/${file.filename}`,
         }));
 
         return res.status(201).json({

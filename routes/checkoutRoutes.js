@@ -7,6 +7,7 @@ const {
   getCheckoutBootstrap,
   reverseGeocode,
   searchLocation,
+  validateCoupon,
   createRazorpayOrder,
   verifyRazorpayPaymentAndPlaceOrder,
   recordRazorpayPaymentFailure,
@@ -19,6 +20,7 @@ router.put("/config", protect, isAdmin, updateCheckoutConfig);
 router.get("/bootstrap", attachOptionalUser, getCheckoutBootstrap);
 router.get("/reverse-geocode", reverseGeocode);
 router.get("/search-location", searchLocation);
+router.post("/validate-coupon", attachOptionalUser, validateCoupon);
 router.post("/razorpay/create-order", attachOptionalUser, createRazorpayOrder);
 router.post("/razorpay/verify-and-place-order", attachOptionalUser, verifyRazorpayPaymentAndPlaceOrder);
 router.post("/razorpay/record-failure", attachOptionalUser, recordRazorpayPaymentFailure);

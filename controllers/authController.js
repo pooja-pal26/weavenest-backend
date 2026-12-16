@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const { Op } = require("sequelize");
 const { sequelize, User, Address, Order, CartItem } = require("../model");
+const { getJwtSecret, isProduction } = require("../config/env");
 
 let jwtLib;
 try {
@@ -41,7 +42,7 @@ const generateToken = (user) => {
         email: user.email,
         role: user.role,
     };
-    const secret = process.env.JWT_SECRET || "weavenest_super_secret_jwt_key_2026_production";
+    const secret = getJwtSecret();
 
     if (jwtLib) {
         return jwtLib.sign(payload, secret, {
@@ -96,7 +97,11 @@ async function sendVerificationEmail(toEmail, fullName, code) {
         }
     }
 
-    console.log(`[Email Verification] Code for ${toEmail}: ${code}`);
+    if (!isProduction) {
+        console.log(`[Email Verification] Code for ${toEmail}: ${code}`);
+    } else {
+        console.warn("[Email Verification] SMTP is not configured in production; verification email not delivered.");
+    }
     return { deliveredVia: "dev_log" };
 }
 
@@ -325,8 +330,10 @@ const sendVerificationCode = async (req, res) => {
         return res.status(200).json({
             success: true,
             message: `Verification code sent to ${user.email}`,
-            email_verification_sent: true,
-            dev_verification_code: delivery.deliveredVia === "smtp" ? undefined : verificationCode,
+            email_verification_sent: delivery.deliveredVia === "smtp" || !isProduction,
+            ...(!isProduction && delivery.deliveredVia !== "smtp"
+                ? { dev_verification_code: verificationCode }
+                : {}),
         });
     } catch (error) {
         console.error("Send verification error:", error);
@@ -539,8 +546,12 @@ const forgotPassword = async (req, res) => {
             message:
                 delivery.deliveredVia === "smtp"
                     ? `Password reset OTP sent to ${cleanEmail}`
+                    : isProduction
+                    ? `If email delivery is unavailable, please contact support to reset your password.`
                     : `6-digit password reset code generated for ${cleanEmail}`,
-            dev_verification_code: delivery.deliveredVia === "smtp" ? undefined : resetCode,
+            ...(!isProduction && delivery.deliveredVia !== "smtp"
+                ? { dev_verification_code: resetCode }
+                : {}),
         });
     } catch (error) {
         console.error("Forgot password error:", error);

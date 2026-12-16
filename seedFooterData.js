@@ -7,7 +7,7 @@ const DEFAULT_FOOTER_CONFIG = {
   tagline: "Timeless Indian wear,\ncrafted for today's you.",
   linkColumns: [
     {
-      heading: "Customer Care",
+      // heading: "Customer Care",
       order: 1,
       links: [
         { label: "Shipping & Delivery", route: "/shipping", isActive: true },
@@ -78,8 +78,6 @@ const DEFAULT_FOOTER_CONFIG = {
 async function seedFooterData() {
   try {
     await sequelize.authenticate();
-    await FooterConfig.sync({ alter: true });
-    await NewsletterSubscriber.sync({ alter: true });
 
     const existingCount = await FooterConfig.count();
     if (existingCount === 0) {

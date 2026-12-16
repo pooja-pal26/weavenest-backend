@@ -163,8 +163,10 @@ function resolveCartOwner(req, { userIdOverride = null, createSessionIfMissing =
 
 function setSessionCookie(res, sessionId) {
   if (!sessionId) return;
+  const isProd = String(process.env.NODE_ENV || "").toLowerCase() === "production";
   res.cookie("weavenest_cart_session", sessionId, {
-    httpOnly: false,
+    httpOnly: true,
+    secure: isProd,
     sameSite: "lax",
     path: "/",
     maxAge: 30 * 24 * 60 * 60 * 1000,

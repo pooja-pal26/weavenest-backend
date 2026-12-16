@@ -1,5 +1,7 @@
 const express = require("express");
 const router = express.Router();
+const { protect } = require("../middleware/authMiddleware");
+const { isAdmin } = require("../middleware/roleMiddleware");
 
 const {
     getAllColors,
@@ -12,9 +14,9 @@ const {
 
 router.get("/", getAllColors);
 router.get("/:id", getColorById);
-router.post("/", createColor);
-router.put("/:id", updateColor);
-router.delete("/:id", deleteColor);
-router.delete("/", deleteAllColors);
+router.post("/", protect, isAdmin, createColor);
+router.put("/:id", protect, isAdmin, updateColor);
+router.delete("/:id", protect, isAdmin, deleteColor);
+router.delete("/", protect, isAdmin, deleteAllColors);
 
 module.exports = router;

@@ -1,15 +1,21 @@
 {
   "name": "weavenest-backend",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "WeaveNest e-commerce REST API backend",
+  "main": "server.js",
+  "engines": {
+    "node": ">=20.0.0 <25.0.0"
+  },
   "scripts": {
     "start": "node server.js",
     "dev": "nodemon server.js",
     "migrate": "node migrate.js",
-    "migrate:alter": "node migrate.js --alter",
-    "migrate:force": "node migrate.js --force",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "seed:catalog": "node seedCatalogData.js",
+    "seed:sliders": "node seedHomeSliders.js",
+    "seed:site": "node seedSiteConfig.js",
+    "seed:footer": "node seedFooterData.js",
+    "seed:admin": "node seedAdmin.js",
+    "test": "node -e \"console.log('Use npm run start or integration tests against a DB')\""
   },
   "keywords": [],
   "author": "",

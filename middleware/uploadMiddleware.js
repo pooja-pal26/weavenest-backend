@@ -1,64 +1,75 @@
 const path = require("path");
 const fs = require("fs");
+const crypto = require("crypto");
+const { getUploadDir } = require("../config/env");
 
-// Ensure upload directory exists
-const uploadDir = path.join(__dirname, "..", "uploads");
+// Persistent upload directory (e.g. /var/www/weavenest/uploads in production)
+const uploadDir = getUploadDir();
 if (!fs.existsSync(uploadDir)) {
     fs.mkdirSync(uploadDir, { recursive: true });
 }
 
-// Safely try loading 'multer'
+const ALLOWED_IMAGE_MIMES = new Map([
+    ["image/jpeg", ".jpg"],
+    ["image/jpg", ".jpg"],
+    ["image/png", ".png"],
+    ["image/webp", ".webp"],
+    ["image/gif", ".gif"],
+]);
+
+const ALLOWED_EXTENSIONS = new Set([".jpeg", ".jpg", ".png", ".webp", ".gif"]);
+
 let multer;
 try {
     multer = require("multer");
 } catch (e) {
     multer = null;
-    console.warn("⚠️  [NOTICE]: 'multer' is not installed yet. Run 'npm install multer' to enable real file uploads.");
+    console.warn("[NOTICE]: 'multer' is not installed. File uploads are disabled.");
 }
 
 let upload;
 
 if (multer) {
-    // Storage Configuration
     const storage = multer.diskStorage({
         destination: (req, file, cb) => {
             cb(null, uploadDir);
         },
         filename: (req, file, cb) => {
-            const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
-            const ext = path.extname(file.originalname).toLowerCase();
-            cb(null, `file-${uniqueSuffix}${ext}`);
+            const rawExt = path.extname(file.originalname || "").toLowerCase();
+            const safeExt = ALLOWED_EXTENSIONS.has(rawExt)
+                ? rawExt
+                : ALLOWED_IMAGE_MIMES.get(file.mimetype) || ".webp";
+            const randomId = crypto.randomBytes(12).toString("hex");
+            cb(null, `file-${Date.now()}-${randomId}${safeExt}`);
         },
     });
 
-    // File validation: Only accept image formats
     const fileFilter = (req, file, cb) => {
-        const allowedFileTypes = /jpeg|jpg|png|webp|gif/;
-        const extname = allowedFileTypes.test(path.extname(file.originalname).toLowerCase());
-        const mimetype = allowedFileTypes.test(file.mimetype);
-
-        if (extname && mimetype) {
+        const ext = path.extname(file.originalname || "").toLowerCase();
+        const mime = String(file.mimetype || "").toLowerCase();
+        if (ALLOWED_EXTENSIONS.has(ext) && ALLOWED_IMAGE_MIMES.has(mime)) {
             return cb(null, true);
-        } else {
-            cb(new Error("Only image files (.jpeg, .jpg, .png, .webp, .gif) are allowed!"));
         }
+        const err = new Error("Only image files (.jpeg, .jpg, .png, .webp, .gif) are allowed.");
+        err.status = 400;
+        return cb(err);
     };
 
     upload = multer({
         storage,
         limits: {
-            fileSize: 5 * 1024 * 1024, // 5MB maximum file size
+            fileSize: 5 * 1024 * 1024, // 5MB max per file
+            files: 10,
+            fields: 30,
         },
         fileFilter,
     });
 } else {
-    // Safe fallback middleware when multer is not yet installed
-    // Prevents nodemon from crashing while allowing normal JSON requests
     const dummyMiddleware = (req, res, next) => {
         if (req.headers["content-type"] && req.headers["content-type"].includes("multipart/form-data")) {
             return res.status(503).json({
                 success: false,
-                message: "Multer is not installed yet. Please run 'npm install multer' in your backend terminal.",
+                message: "File upload middleware is unavailable.",
             });
         }
         next();
@@ -71,4 +82,5 @@ if (multer) {
     };
 }
 
+upload.uploadDir = uploadDir;
 module.exports = upload;

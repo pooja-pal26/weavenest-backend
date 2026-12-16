@@ -35,8 +35,32 @@ const authorizeRoles = (...allowedRoles) => {
 const isAdmin = authorizeRoles("admin");
 const isCustomer = authorizeRoles("customer");
 
+const requireSelfOrAdmin = (paramKey = "userId") => {
+    return (req, res, next) => {
+        if (!req.user) {
+            return res.status(401).json({
+                success: false,
+                message: "Authentication required.",
+            });
+        }
+        const role = String(req.user.role || "").trim().toLowerCase();
+        if (role === "admin") {
+            return next();
+        }
+        const targetId = req.params?.[paramKey];
+        if (!targetId || Number(req.user.user_id) !== Number(targetId)) {
+            return res.status(403).json({
+                success: false,
+                message: "Access denied. You can only access your own records.",
+            });
+        }
+        return next();
+    };
+};
+
 module.exports = {
     authorizeRoles,
     isAdmin,
     isCustomer,
+    requireSelfOrAdmin,
 };

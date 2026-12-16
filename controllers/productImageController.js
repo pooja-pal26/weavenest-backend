@@ -33,9 +33,9 @@ const addProductImage = async (req, res) => {
         const { productId } = req.params;
         let { image_url, alt_text, display_order, is_primary } = req.body;
 
-        // If file was uploaded via multipart/form-data, use its generated public URL
+        // If file was uploaded via multipart/form-data, use domain-agnostic relative URL
         if (req.file) {
-            image_url = `${req.protocol}://${req.get("host")}/uploads/${req.file.filename}`;
+            image_url = `/uploads/${req.file.filename}`;
         }
 
         if (!image_url || !image_url.trim()) {

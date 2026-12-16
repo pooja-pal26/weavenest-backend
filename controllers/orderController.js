@@ -1,4 +1,5 @@
 const { Op } = require("sequelize");
+const { getRazorpayCredentials } = require("../config/env");
 const {
     sequelize,
     Order,
@@ -415,13 +416,19 @@ const placeOrderRecord = async ({
               })
             : null;
 
-        const isCodOrder = /cod|cash\s*on\s*delivery/i.test(String(resolvedPaymentMethod || ""));
+        if (/\bcod\b|cash\s*on\s*delivery/i.test(String(resolvedPaymentMethod || ""))) {
+            await transaction.rollback();
+            const err = new Error("Cash on Delivery is not available. Please complete payment online.");
+            err.status = 400;
+            throw err;
+        }
+
         const resolvedGateway =
             payment_record?.gateway ||
-            (razorpay_payment_id ? "razorpay" : isCodOrder ? "cod" : "online");
+            (razorpay_payment_id ? "razorpay" : "online");
         const resolvedGatewayMethod =
             payment_record?.gateway_method ||
-            (isCodOrder ? "cash" : razorpay_payment_id ? null : String(resolvedPaymentMethod || "online").toLowerCase().slice(0, 50));
+            (razorpay_payment_id ? null : String(resolvedPaymentMethod || "online").toLowerCase().slice(0, 50));
 
         const newOrder = await Order.create(
             {
@@ -443,18 +450,7 @@ const placeOrderRecord = async ({
                 razorpay_payment_id,
                 razorpay_signature,
                 paid_at: resolvedPaidAt,
-                payment_details:
-                    payment_details ||
-                    (isCodOrder
-                        ? {
-                              gateway: "cod",
-                              gateway_method: "cash",
-                              status: payment_status,
-                              amount: Number(totalAmount.toFixed(2)),
-                              currency: "INR",
-                              paid_at: resolvedPaidAt ? resolvedPaidAt.toISOString() : null,
-                          }
-                        : null),
+                payment_details: payment_details || null,
                 courier_partner: "WeaveNest Express",
                 current_location: initialCheckpoint.location,
                 estimated_delivery: defaultEstimatedDeliveryDate(),
@@ -478,7 +474,7 @@ const placeOrderRecord = async ({
                 razorpay_order_id: razorpay_order_id || pr.razorpay_order_id || null,
                 razorpay_payment_id: razorpay_payment_id || pr.razorpay_payment_id || null,
                 razorpay_signature: razorpay_signature || pr.razorpay_signature || null,
-                payment_method: resolvedPaymentMethod || (isCodOrder ? "Cash on Delivery" : "Online"),
+                payment_method: resolvedPaymentMethod || "Online",
                 gateway_method: resolvedGatewayMethod,
                 amount: Number((pr.amount ?? totalAmount).toFixed(2)),
                 amount_paise: pr.amount_paise ?? Math.round(totalAmount * 100),

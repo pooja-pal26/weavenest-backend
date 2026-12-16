@@ -82,7 +82,6 @@ const runMigration = async () => {
           { id: "upi", code: "UPI", label: "UPI / QR", description: "Pay via any UPI app", is_active: true },
           { id: "cards", code: "CARD", label: "Cards (Credit / Debit)", description: "Visa, Mastercard, RuPay", is_active: true },
           { id: "netbanking", code: "NETBANKING", label: "Net Banking", description: "All major Indian banks", is_active: true },
-          { id: "cod", code: "COD", label: "Cash on Delivery", description: "Pay when your weave arrives", is_active: true },
         ],
         address_types: defaultAddressTypes,
         is_active: true,

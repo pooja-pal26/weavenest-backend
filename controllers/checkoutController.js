@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const Razorpay = require("razorpay");
 const {
   CheckoutConfig,
   Country,
@@ -13,6 +14,7 @@ const {
 const { buildCartSnapshot, resolveCartOwner } = require("./cartController");
 const { placeOrderRecord } = require("./orderController");
 const { validateAndComputeCoupon } = require("../utils/couponHelper");
+const { getRazorpayCredentials } = require("../config/env");
 
 function sanitizeCheckoutConfig(configRecord) {
   if (!configRecord) return null;
@@ -25,7 +27,14 @@ function sanitizeCheckoutConfig(configRecord) {
     free_shipping_threshold: Number(raw.free_shipping_threshold || 0),
     standard_shipping_fee: Number(raw.standard_shipping_fee || 0),
     payment_methods: Array.isArray(raw.payment_methods)
-      ? raw.payment_methods.filter((m) => m && m.is_active !== false)
+      ? raw.payment_methods.filter(
+          (m) =>
+            m &&
+            m.is_active !== false &&
+            !/^cod$|cash\s*on\s*delivery/i.test(
+              `${m.id || ""} ${m.code || ""} ${m.label || ""}`.trim()
+            )
+        )
       : [],
     address_types: Array.isArray(raw.address_types)
       ? raw.address_types.filter((t) => t && t.is_active !== false)
@@ -113,7 +122,13 @@ const updateCheckoutConfig = async (req, res) => {
       if (!Array.isArray(payment_methods)) {
         return res.status(400).json({ success: false, message: "payment_methods must be an array" });
       }
-      payload.payment_methods = payment_methods;
+      payload.payment_methods = payment_methods.filter(
+        (m) =>
+          m &&
+          !/^cod$|cash\s*on\s*delivery/i.test(
+            `${m.id || ""} ${m.code || ""} ${m.label || ""}`.trim()
+          )
+      );
     }
     if (address_types !== undefined) {
       if (!Array.isArray(address_types)) {
@@ -341,8 +356,7 @@ const searchLocation = async (req, res) => {
 // POST /api/checkout/razorpay/create-order
 const createRazorpayOrder = async (req, res) => {
   try {
-    const razorKey = process.env.RAZOR_KEY || process.env.RAZORPAY_KEY_ID;
-    const razorSecret = process.env.RAZOR_SECRET || process.env.RAZORPAY_KEY_SECRET;
+    const { keyId: razorKey, keySecret: razorSecret } = getRazorpayCredentials();
     if (!razorKey || !razorSecret) {
       return res.status(500).json({
         success: false,
@@ -408,14 +422,14 @@ const createRazorpayOrder = async (req, res) => {
       });
     }
 
-    const authHeader = Buffer.from(`${razorKey}:${razorSecret}`).toString("base64");
-    const rzpRes = await fetch("https://api.razorpay.com/v1/orders", {
-      method: "POST",
-      headers: {
-        Authorization: `Basic ${authHeader}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
+    const rzpClient = new Razorpay({
+      key_id: razorKey,
+      key_secret: razorSecret,
+    });
+
+    let rzpOrder;
+    try {
+      rzpOrder = await rzpClient.orders.create({
         amount: amountPaise,
         currency: checkoutCfg?.currency_code || "INR",
         receipt: `wn_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`,
@@ -424,17 +438,24 @@ const createRazorpayOrder = async (req, res) => {
           payment_method: String(payment_method || "Razorpay").slice(0, 64),
           user_id: req.user?.user_id ? String(req.user.user_id) : "",
         },
-      }),
-    });
-
-    const rzpJson = await rzpRes.json().catch(() => ({}));
-    if (!rzpRes.ok || !rzpJson.id) {
-      return res.status(502).json({
+      });
+    } catch (rzpErr) {
+      const statusCode = Number(rzpErr?.statusCode || rzpErr?.status || 500);
+      const mappedStatus = statusCode === 401 ? 401 : 500;
+      return res.status(mappedStatus).json({
         success: false,
         message:
-          rzpJson?.error?.description ||
-          rzpJson?.error?.reason ||
+          rzpErr?.error?.description ||
+          rzpErr?.error?.reason ||
+          rzpErr?.message ||
           "Could not create Razorpay payment order.",
+      });
+    }
+
+    if (!rzpOrder || !rzpOrder.id) {
+      return res.status(500).json({
+        success: false,
+        message: "Could not create Razorpay payment order.",
       });
     }
 
@@ -442,9 +463,9 @@ const createRazorpayOrder = async (req, res) => {
       success: true,
       data: {
         key_id: razorKey,
-        razorpay_order_id: rzpJson.id,
-        amount: rzpJson.amount,
-        currency: rzpJson.currency || "INR",
+        razorpay_order_id: rzpOrder.id,
+        amount: rzpOrder.amount,
+        currency: rzpOrder.currency || "INR",
         subtotal: Number(subtotal.toFixed(2)),
         shipping_charge: Number(shippingCharge.toFixed(2)),
         total_amount: Number(totalAmount.toFixed(2)),
@@ -571,8 +592,7 @@ async function fetchAndEnsureCapturedRazorpayPayment({
 // POST /api/checkout/razorpay/verify-and-place-order
 const verifyRazorpayPaymentAndPlaceOrder = async (req, res) => {
   try {
-    const razorKey = process.env.RAZOR_KEY || process.env.RAZORPAY_KEY_ID;
-    const razorSecret = process.env.RAZOR_SECRET || process.env.RAZORPAY_KEY_SECRET;
+    const { keyId: razorKey, keySecret: razorSecret } = getRazorpayCredentials();
     if (!razorSecret) {
       return res.status(500).json({
         success: false,

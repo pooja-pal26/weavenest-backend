@@ -39,6 +39,22 @@ function parseCorsOrigins() {
     .filter(Boolean);
 }
 
+function getRazorpayCredentials() {
+  const isProd = String(process.env.NODE_ENV || "").trim().toLowerCase() === "production";
+  const keyId = isProd
+    ? process.env.RAZORPAY_LIVE_KEY_ID || process.env.RAZOR_LIVE_KEY_ID || process.env.RAZORPAY_KEY_ID || process.env.RAZOR_KEY || ""
+    : process.env.RAZORPAY_TEST_KEY_ID || process.env.RAZOR_TEST_KEY_ID || process.env.RAZORPAY_KEY_ID || process.env.RAZOR_KEY || "";
+  const keySecret = isProd
+    ? process.env.RAZORPAY_LIVE_KEY_SECRET || process.env.RAZOR_LIVE_KEY_SECRET || process.env.RAZORPAY_KEY_SECRET || process.env.RAZOR_SECRET || ""
+    : process.env.RAZORPAY_TEST_KEY_SECRET || process.env.RAZOR_TEST_KEY_SECRET || process.env.RAZORPAY_KEY_SECRET || process.env.RAZOR_SECRET || "";
+
+  return {
+    keyId: String(keyId).trim(),
+    keySecret: String(keySecret).trim(),
+    mode: isProd ? "live" : "test",
+  };
+}
+
 function validateProductionEnv() {
   if (!isProduction) return;
 
@@ -55,9 +71,9 @@ function validateProductionEnv() {
   // Validates secret strength and rejects dev/sample placeholders
   getJwtSecret();
 
-  if (!String(process.env.RAZOR_KEY || process.env.RAZORPAY_KEY_ID || "").trim() ||
-      !String(process.env.RAZOR_SECRET || process.env.RAZORPAY_KEY_SECRET || "").trim()) {
-    console.warn("[STARTUP WARN]: Razorpay keys are not set; online Razorpay checkout will return 500 until configured.");
+  const { keyId, keySecret } = getRazorpayCredentials();
+  if (!keyId || !keySecret) {
+    console.warn("[STARTUP WARN]: Razorpay live keys are not set; online Razorpay checkout will return 500 until configured.");
   }
 
   if (parseCorsOrigins().length === 0) {
@@ -69,6 +85,7 @@ module.exports = {
   isProduction,
   getJwtSecret,
   getUploadDir,
+  getRazorpayCredentials,
   parseCorsOrigins,
   validateProductionEnv,
 };

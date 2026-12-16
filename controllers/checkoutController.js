@@ -441,7 +441,7 @@ const createRazorpayOrder = async (req, res) => {
       });
     } catch (rzpErr) {
       const statusCode = Number(rzpErr?.statusCode || rzpErr?.status || 500);
-      const mappedStatus = statusCode === 401 ? 401 : 500;
+      const mappedStatus = statusCode === 401 ? 401 : statusCode === 400 ? 400 : 500;
       return res.status(mappedStatus).json({
         success: false,
         message:

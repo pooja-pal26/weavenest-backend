@@ -1,5 +1,6 @@
 const { Op } = require("sequelize");
 const { Address, User, Country, State, City } = require("../model");
+const { validateIndianMobile } = require("../utils/validation");
 
 function isOwnerOrAdmin(req, ownerUserId) {
     if (!req.user) return false;
@@ -286,6 +287,14 @@ const createAddress = async (req, res) => {
             });
         }
 
+        const phoneErr = validateIndianMobile(phone, { required: true });
+        if (phoneErr) {
+            return res.status(400).json({
+                success: false,
+                message: phoneErr,
+            });
+        }
+
         if (is_default !== undefined && typeof is_default !== "boolean") {
             return res.status(400).json({
                 success: false,
@@ -461,6 +470,16 @@ const updateAddress = async (req, res) => {
                     ? (nextCityName ? String(nextCityName).trim() : null)
                     : address.city_name,
         });
+
+        if (phone !== undefined) {
+            const phoneErr = validateIndianMobile(phone, { required: true });
+            if (phoneErr) {
+                return res.status(400).json({
+                    success: false,
+                    message: phoneErr,
+                });
+            }
+        }
 
         const nextLine1 = address_line1 !== undefined ? String(address_line1).trim() : address.address_line1;
         const nextLine2 = address_line2 !== undefined ? (address_line2 ? String(address_line2).trim() : null) : address.address_line2;

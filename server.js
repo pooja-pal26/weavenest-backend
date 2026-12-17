@@ -54,13 +54,14 @@ app.set("trust proxy", 1);
 
 // Production CORS configuration
 const allowedOrigins = new Set(parseCorsOrigins());
+const hasExplicitCorsOrigins = Boolean(String(process.env.CORS_ORIGINS || process.env.CORS_ORIGIN || "").trim());
 const corsOptions = {
   origin(origin, callback) {
     // Allow non-browser requests or same-origin Nginx requests without an Origin header
     if (!origin) return callback(null, true);
 
     const normalized = String(origin).trim().replace(/\/+$/, "");
-    if (!isProduction && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalized)) {
+    if ((!isProduction || !hasExplicitCorsOrigins) && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalized)) {
       return callback(null, true);
     }
     if (allowedOrigins.has(normalized)) {

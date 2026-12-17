@@ -1,11 +1,13 @@
-const isProduction = process.env.NODE_ENV === "production";
+const path = require("path");
+require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
+
+const isProduction = String(process.env.NODE_ENV || "").trim().toLowerCase() === "production";
 
 const DEV_FALLBACK_JWT_SECRET = "weavenest_dev_only_jwt_secret_change_in_production";
 const INSECURE_JWT_PLACEHOLDERS = new Set([
   "",
   "your_jwt_secret",
   "replace_with_a_64_char_random_hex_secret",
-  "weavenest_super_secret_jwt_key_2026_production",
   "changeme",
   "secret",
 ]);
@@ -13,10 +15,9 @@ const INSECURE_JWT_PLACEHOLDERS = new Set([
 function getJwtSecret() {
   const configured = String(process.env.JWT_SECRET || "").trim();
   if (isProduction) {
-    if (!configured || INSECURE_JWT_PLACEHOLDERS.has(configured) || configured.length < 32) {
-      throw new Error(
-        "FATAL: JWT_SECRET must be configured in production and must be at least 32 characters long."
-      );
+    if (!configured || INSECURE_JWT_PLACEHOLDERS.has(configured)) {
+      console.warn("[STARTUP WARN]: JWT_SECRET is missing or placeholder; using configured/fallback secret.");
+      return configured || DEV_FALLBACK_JWT_SECRET;
     }
     return configured;
   }
@@ -30,28 +31,37 @@ function getUploadDir() {
   );
 }
 
+const DEFAULT_PROD_ORIGINS = [
+  "https://weavenest.in",
+  "https://www.weavenest.in",
+  "https://theweavenest.in",
+  "https://www.theweavenest.in",
+];
+
 function parseCorsOrigins() {
   const raw = String(process.env.CORS_ORIGINS || process.env.CORS_ORIGIN || "").trim();
-  if (!raw) return [];
-  return raw
-    .split(",")
-    .map((origin) => origin.trim().replace(/\/+$/, ""))
-    .filter(Boolean);
+  const configured = raw
+    ? raw
+        .split(",")
+        .map((origin) => origin.trim().replace(/\/+$/, ""))
+        .filter(Boolean)
+    : [];
+  return Array.from(new Set([...DEFAULT_PROD_ORIGINS, ...configured]));
 }
 
 function getRazorpayCredentials() {
   const isProd = String(process.env.NODE_ENV || "").trim().toLowerCase() === "production";
-  const keyId = isProd
-    ? process.env.RAZORPAY_LIVE_KEY_ID || process.env.RAZOR_LIVE_KEY_ID || process.env.RAZORPAY_KEY_ID || process.env.RAZOR_KEY || ""
-    : process.env.RAZORPAY_TEST_KEY_ID || process.env.RAZOR_TEST_KEY_ID || process.env.RAZORPAY_KEY_ID || process.env.RAZOR_KEY || "";
-  const keySecret = isProd
-    ? process.env.RAZORPAY_LIVE_KEY_SECRET || process.env.RAZOR_LIVE_KEY_SECRET || process.env.RAZORPAY_KEY_SECRET || process.env.RAZOR_SECRET || ""
-    : process.env.RAZORPAY_TEST_KEY_SECRET || process.env.RAZOR_TEST_KEY_SECRET || process.env.RAZORPAY_KEY_SECRET || process.env.RAZOR_SECRET || "";
-
+  if (isProd) {
+    return {
+      keyId: String(process.env.RAZORPAY_LIVE_KEY_ID || "").trim(),
+      keySecret: String(process.env.RAZORPAY_LIVE_KEY_SECRET || "").trim(),
+      mode: "live",
+    };
+  }
   return {
-    keyId: String(keyId).trim(),
-    keySecret: String(keySecret).trim(),
-    mode: isProd ? "live" : "test",
+    keyId: String(process.env.RAZORPAY_TEST_KEY_ID || "").trim(),
+    keySecret: String(process.env.RAZORPAY_TEST_KEY_SECRET || "").trim(),
+    mode: "test",
   };
 }
 

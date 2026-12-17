@@ -3,7 +3,7 @@ const bcrypt = require("bcryptjs");
 const { Op } = require("sequelize");
 const { sequelize, User, Address, Order, CartItem } = require("../model");
 const { getJwtSecret, isProduction } = require("../config/env");
-const { validateIndianMobile } = require("../utils/validation");
+const { validateIndianMobile, validateEmail } = require("../utils/validation");
 
 let jwtLib;
 try {
@@ -169,10 +169,11 @@ const register = async (req, res) => {
             });
         }
 
-        if (!EMAIL_REGEX.test(normalizedEmail)) {
+        const emailErr = validateEmail(email);
+        if (emailErr) {
             return res.status(400).json({
                 success: false,
-                message: "Please provide a valid email address",
+                message: emailErr,
             });
         }
 
@@ -486,7 +487,19 @@ const updateMe = async (req, res) => {
             updates.full_name = cleanName;
         }
         if (phone !== undefined) {
-            updates.phone = phone ? String(phone).trim() : null;
+            const rawPhone = String(phone ?? "");
+            if (rawPhone.trim() !== "") {
+                const phoneErr = validateIndianMobile(rawPhone, { required: true });
+                if (phoneErr) {
+                    return res.status(400).json({
+                        success: false,
+                        message: phoneErr,
+                    });
+                }
+                updates.phone = rawPhone.trim();
+            } else {
+                updates.phone = null;
+            }
         }
         if (password !== undefined && String(password).length > 0) {
             if (String(password).length < 6) {

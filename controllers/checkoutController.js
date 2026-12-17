@@ -355,9 +355,18 @@ const searchLocation = async (req, res) => {
 
 // POST /api/checkout/razorpay/create-order
 const createRazorpayOrder = async (req, res) => {
+  const reqId = `rzp_create_${Date.now()}`;
   try {
-    const { keyId: razorKey, keySecret: razorSecret } = getRazorpayCredentials();
+    const { keyId: razorKey, keySecret: razorSecret, mode: rzpMode } = getRazorpayCredentials();
+    console.log(`[Checkout Debug][${reqId}] Step 1: Env & Credentials`, {
+      nodeEnv: process.env.NODE_ENV || "development",
+      mode: rzpMode,
+      keyId: razorKey || "(missing)",
+      hasSecret: Boolean(razorSecret),
+      userId: req.user?.user_id || null,
+    });
     if (!razorKey || !razorSecret) {
+      console.warn(`[Checkout Debug][${reqId}] Aborted: Missing Razorpay credentials`);
       return res.status(500).json({
         success: false,
         message: "Razorpay credentials are not configured on the server.",
@@ -365,7 +374,14 @@ const createRazorpayOrder = async (req, res) => {
     }
 
     const { items = [], payment_method = "Razorpay", discount_amount = 0, coupon_code = "" } = req.body || {};
+    console.log(`[Checkout Debug][${reqId}] Step 2: Request Payload`, {
+      itemCount: Array.isArray(items) ? items.length : 0,
+      payment_method,
+      coupon_code: coupon_code || null,
+      discount_amount,
+    });
     if (!Array.isArray(items) || items.length === 0) {
+      console.warn(`[Checkout Debug][${reqId}] Aborted: Empty cart items`);
       return res.status(400).json({
         success: false,
         message: "Cart items are required to initiate payment.",
@@ -376,12 +392,14 @@ const createRazorpayOrder = async (req, res) => {
     for (const item of items) {
       const product = await Product.findByPk(item.product_id);
       if (!product || !product.is_active) {
+        console.warn(`[Checkout Debug][${reqId}] Aborted: Unavailable product`, { product_id: item.product_id });
         return res.status(400).json({
           success: false,
           message: `Product with ID ${item.product_id} is not available.`,
         });
       }
       if (product.stock_quantity < 1) {
+        console.warn(`[Checkout Debug][${reqId}] Aborted: Out of stock`, { product_id: item.product_id });
         return res.status(400).json({
           success: false,
           message: `Insufficient stock for '${product.product_name}'.`,
@@ -389,17 +407,20 @@ const createRazorpayOrder = async (req, res) => {
       }
       subtotal += Number(product.discount_price ?? product.price);
     }
+    console.log(`[Checkout Debug][${reqId}] Step 3: DB Product Subtotal`, { subtotal });
 
     let resolvedDiscount = Number(discount_amount || 0);
     if (coupon_code) {
       const couponCheck = validateAndComputeCoupon(coupon_code, subtotal);
       if (!couponCheck.valid) {
+        console.warn(`[Checkout Debug][${reqId}] Aborted: Invalid coupon`, { coupon_code, reason: couponCheck.message });
         return res.status(400).json({
           success: false,
           message: couponCheck.message,
         });
       }
       resolvedDiscount = couponCheck.discountAmount;
+      console.log(`[Checkout Debug][${reqId}] Step 4: Coupon Applied`, { coupon_code, resolvedDiscount });
     }
 
     const checkoutCfg = await CheckoutConfig.findOne({
@@ -414,8 +435,16 @@ const createRazorpayOrder = async (req, res) => {
     const shippingCharge = checkoutCfg ? (subtotal >= freeThreshold ? 0 : standardFee) : 0;
     const totalAmount = Math.max(0, subtotal + shippingCharge - resolvedDiscount);
     const amountPaise = Math.round(totalAmount * 100);
+    console.log(`[Checkout Debug][${reqId}] Step 5: Calculated Totals`, {
+      subtotal,
+      shippingCharge,
+      resolvedDiscount,
+      totalAmount,
+      amountPaise,
+    });
 
     if (amountPaise < 100) {
+      console.warn(`[Checkout Debug][${reqId}] Aborted: Amount below 100 paise`, { amountPaise });
       return res.status(400).json({
         success: false,
         message: "Order total must be at least ₹1 for online payment.",
@@ -429,6 +458,11 @@ const createRazorpayOrder = async (req, res) => {
 
     let rzpOrder;
     try {
+      console.log(`[Checkout Debug][${reqId}] Step 6: Calling Razorpay orders.create`, {
+        amountPaise,
+        currency: checkoutCfg?.currency_code || "INR",
+        keyId: razorKey,
+      });
       rzpOrder = await rzpClient.orders.create({
         amount: amountPaise,
         currency: checkoutCfg?.currency_code || "INR",
@@ -439,9 +473,22 @@ const createRazorpayOrder = async (req, res) => {
           user_id: req.user?.user_id ? String(req.user.user_id) : "",
         },
       });
+      console.log(`[Checkout Debug][${reqId}] Step 7: Razorpay Order Created`, {
+        razorpay_order_id: rzpOrder?.id,
+        amount: rzpOrder?.amount,
+        currency: rzpOrder?.currency,
+      });
     } catch (rzpErr) {
       const statusCode = Number(rzpErr?.statusCode || rzpErr?.status || 500);
       const mappedStatus = statusCode === 401 ? 401 : statusCode === 400 ? 400 : 500;
+      console.error(`[Checkout Debug][${reqId}] Step 6 FAILED: Razorpay API Error`, {
+        statusCode,
+        mappedStatus,
+        code: rzpErr?.error?.code,
+        description: rzpErr?.error?.description,
+        reason: rzpErr?.error?.reason,
+        message: rzpErr?.message,
+      });
       return res.status(mappedStatus).json({
         success: false,
         message:
@@ -591,8 +638,15 @@ async function fetchAndEnsureCapturedRazorpayPayment({
 
 // POST /api/checkout/razorpay/verify-and-place-order
 const verifyRazorpayPaymentAndPlaceOrder = async (req, res) => {
+  const verifyId = `rzp_verify_${Date.now()}`;
   try {
-    const { keyId: razorKey, keySecret: razorSecret } = getRazorpayCredentials();
+    const { keyId: razorKey, keySecret: razorSecret, mode: rzpMode } = getRazorpayCredentials();
+    console.log(`[Checkout Debug][${verifyId}] Step 1: Verify Init`, {
+      nodeEnv: process.env.NODE_ENV || "development",
+      mode: rzpMode,
+      keyId: razorKey || "(missing)",
+      hasSecret: Boolean(razorSecret),
+    });
     if (!razorSecret) {
       return res.status(500).json({
         success: false,
@@ -606,8 +660,15 @@ const verifyRazorpayPaymentAndPlaceOrder = async (req, res) => {
       razorpay_signature,
       ...orderPayload
     } = req.body || {};
+    console.log(`[Checkout Debug][${verifyId}] Step 2: Verify Payload`, {
+      razorpay_order_id: razorpay_order_id || null,
+      razorpay_payment_id: razorpay_payment_id || null,
+      hasSignature: Boolean(razorpay_signature),
+      userId: orderPayload?.user_id || req.user?.user_id || null,
+    });
 
     if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      console.warn(`[Checkout Debug][${verifyId}] Aborted: Missing verification details`);
       return res.status(400).json({
         success: false,
         message: "Missing Razorpay payment verification details.",
@@ -623,6 +684,7 @@ const verifyRazorpayPaymentAndPlaceOrder = async (req, res) => {
     const actualBuf = Buffer.from(String(razorpay_signature), "utf8");
     const isValidSig =
       expectedBuf.length === actualBuf.length && crypto.timingSafeEqual(expectedBuf, actualBuf);
+    console.log(`[Checkout Debug][${verifyId}] Step 3: HMAC Signature Check`, { isValidSig });
 
     if (!isValidSig) {
       return res.status(400).json({
@@ -636,6 +698,11 @@ const verifyRazorpayPaymentAndPlaceOrder = async (req, res) => {
       razorSecret,
       paymentId: String(razorpay_payment_id),
       expectedOrderId: String(razorpay_order_id),
+    });
+    console.log(`[Checkout Debug][${verifyId}] Step 4: Razorpay Payment Fetched/Captured`, {
+      status: paymentMeta?.status,
+      gateway_method: paymentMeta?.gateway_method,
+      amount: paymentMeta?.amount,
     });
 
     const summaryDetails = {
@@ -675,6 +742,11 @@ const verifyRazorpayPaymentAndPlaceOrder = async (req, res) => {
         razorpay_signature: String(razorpay_signature),
       },
       tracking_note: `Payment verified via Razorpay${methodText} (ID: ${razorpay_payment_id}${rrnText}).`,
+    });
+
+    console.log(`[Checkout Debug][${verifyId}] Step 5: Order Placed`, {
+      order_id: completedOrder?.order_id,
+      order_number: completedOrder?.order_number,
     });
 
     return res.status(201).json({
@@ -723,6 +795,11 @@ const recordRazorpayPaymentFailure = async (req, res) => {
       error_code: error_code ? String(error_code).slice(0, 100) : null,
       error_description: error_description ? String(error_description) : null,
       gateway_response: gateway_response || null,
+    });
+
+    console.log(`[Checkout Debug][${verifyId}] Step 5: Order Placed`, {
+      order_id: completedOrder?.order_id,
+      order_number: completedOrder?.order_number,
     });
 
     return res.status(201).json({

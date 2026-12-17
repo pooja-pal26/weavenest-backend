@@ -271,9 +271,42 @@ const normalizeStringArray = (value, { lowercase = false } = {}) => {
         .filter(Boolean);
 };
 
-const ensurePrimaryImageForActivation = async (productId, incomingImageUrl = undefined) => {
-    const cleanIncoming = incomingImageUrl ? String(incomingImageUrl).trim() : "";
-    if (cleanIncoming) return true;
+const normalizeImageList = (images, fallbackUrl) => {
+    const rawList = Array.isArray(images) ? images : [];
+    const urls = [];
+    const pushUnique = (val) => {
+        const clean = typeof val === "string" ? val.trim() : String(val?.image_url || val?.url || "").trim();
+        if (clean && !urls.includes(clean)) {
+            urls.push(clean);
+        }
+    };
+    if (hasNonEmptyText(fallbackUrl)) {
+        pushUnique(fallbackUrl);
+    }
+    rawList.forEach(pushUnique);
+    return urls;
+};
+
+const syncProductImages = async (productId, productName, urls) => {
+    await ProductImage.destroy({ where: { product_id: productId } });
+    if (urls.length === 0) return;
+    await ProductImage.bulkCreate(
+        urls.map((url, idx) => ({
+            product_id: productId,
+            image_url: url,
+            alt_text: productName,
+            display_order: idx + 1,
+            is_primary: idx === 0,
+        }))
+    );
+};
+
+const ensurePrimaryImageForActivation = async (productId, incomingImageUrl = undefined, incomingImages = undefined) => {
+    const normalized = normalizeImageList(incomingImages, incomingImageUrl);
+    if (normalized.length > 0) return true;
+    if (Array.isArray(incomingImages) && incomingImages.length === 0 && !hasNonEmptyText(incomingImageUrl)) {
+        return false;
+    }
 
     const existingImages = await ProductImage.findAll({
         where: { product_id: productId },
@@ -319,6 +352,8 @@ const createProduct = async (req, res) => {
             discount_price,
             stock_quantity,
             image_url,
+            images,
+            related_images,
             is_active,
         } = req.body;
 
@@ -345,8 +380,9 @@ const createProduct = async (req, res) => {
             });
         }
 
+        const normalizedImages = normalizeImageList(related_images ?? images, image_url);
         const targetIsActive = is_active ?? true;
-        if (targetIsActive && !hasNonEmptyText(image_url)) {
+        if (targetIsActive && normalizedImages.length === 0) {
             return res.status(400).json({
                 success: false,
                 message: "Active products must include at least one valid primary image URL",
@@ -424,14 +460,8 @@ const createProduct = async (req, res) => {
             is_active: targetIsActive,
         });
 
-        if (hasNonEmptyText(image_url)) {
-            await ProductImage.create({
-                product_id: newProduct.product_id,
-                image_url: String(image_url).trim(),
-                alt_text: newProduct.product_name,
-                display_order: 1,
-                is_primary: true,
-            });
+        if (normalizedImages.length > 0) {
+            await syncProductImages(newProduct.product_id, newProduct.product_name, normalizedImages);
         }
 
         const populatedProduct = await Product.findByPk(newProduct.product_id, {
@@ -520,6 +550,8 @@ const updateProduct = async (req, res) => {
             discount_price,
             stock_quantity,
             image_url,
+            images,
+            related_images,
             is_active,
         } = req.body;
 
@@ -597,7 +629,7 @@ const updateProduct = async (req, res) => {
 
         const nextIsActive = is_active !== undefined ? Boolean(is_active) : product.is_active;
         if (nextIsActive) {
-            const hasValidImage = await ensurePrimaryImageForActivation(product.product_id, image_url);
+            const hasValidImage = await ensurePrimaryImageForActivation(product.product_id, image_url, related_images ?? images);
             if (!hasValidImage) {
                 return res.status(400).json({
                     success: false,
@@ -633,7 +665,10 @@ const updateProduct = async (req, res) => {
             is_active: nextIsActive,
         });
 
-        if (image_url !== undefined) {
+        if (Array.isArray(related_images) || Array.isArray(images)) {
+            const normalizedImages = normalizeImageList(related_images ?? images, image_url);
+            await syncProductImages(product.product_id, product.product_name, normalizedImages);
+        } else if (image_url !== undefined) {
             const cleanUrl = image_url ? String(image_url).trim() : "";
             const existingPrimary = await ProductImage.findOne({
                 where: { product_id: product.product_id, is_primary: true },

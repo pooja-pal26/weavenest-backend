@@ -48,19 +48,25 @@ const DEFAULT_SITE_CONFIG = {
       },
       items: [
         {
-          label: "Suits & Black Pottery",
-          filter: { occasion: "gifting", title: "Our Diwali Gifts", subtitle: "Meaningful festive keepsakes & black pottery" },
-          tag: "Curated",
+          label: "Apparels",
+          tag: "Explore",
+          children: [
+            {
+              label: "Embroidered Cord Sets",
+              filter: { category: "Suits & Sets", occasion: "festive", title: "Embroidered Cord Sets", subtitle: "Delicate zari & resham needlework" },
+              tag: "Festive",
+            },
+            {
+              label: "Anarkali",
+              filter: { category: "Suits & Sets", occasion: "wedding", title: "Anarkalis", subtitle: "Celebration-ready ensembles" },
+              tag: "Occasion",
+            },
+          ],
         },
         {
-          label: "Embroidered Kurta Sets",
-          filter: { category: "Suits & Sets", occasion: "festive", title: "Embroidered Suit Sets", subtitle: "Delicate zari & resham needlework" },
-          tag: "Festive",
-        },
-        {
-          label: "Wedding Guest Anarkalis",
-          filter: { category: "Suits & Sets", occasion: "wedding", title: "Wedding Guest Sets", subtitle: "Celebration-ready ensembles" },
-          tag: "Occasion",
+          label: "Black Pottery",
+          filter: { category: "Black Pottery", title: "Black Pottery", subtitle: "GI-tagged Nizamabad smoke-fired craft" },
+          tag: "Craft",
         },
       ],
     },

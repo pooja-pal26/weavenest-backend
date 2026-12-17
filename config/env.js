@@ -25,10 +25,19 @@ function getJwtSecret() {
 }
 
 function getUploadDir() {
-  const path = require("path");
-  return path.resolve(
-    process.env.UPLOAD_DIR || path.join(__dirname, "..", "uploads")
-  );
+  const fs = require("fs");
+  const configured = String(
+    process.env.UPLOADS_PATH || process.env.UPLOAD_PATH || process.env.UPLOAD_DIR || ""
+  ).trim();
+  if (configured) {
+    return path.resolve(configured);
+  }
+  // Prefer shared sibling uploads folder (e.g. /var/www/weavenest/uploads or <workspace>/uploads)
+  const sharedUploadsDir = path.resolve(__dirname, "..", "..", "uploads");
+  if (fs.existsSync(sharedUploadsDir)) {
+    return sharedUploadsDir;
+  }
+  return path.resolve(path.join(__dirname, "..", "uploads"));
 }
 
 const DEFAULT_PROD_ORIGINS = [

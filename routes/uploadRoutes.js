@@ -1,9 +1,12 @@
 const express = require("express");
 const router = express.Router();
 const upload = require("../middleware/uploadMiddleware");
-const { uploadSingle, uploadMultiple } = require("../controllers/uploadController");
+const { uploadSingle, uploadMultiple, listUploads } = require("../controllers/uploadController");
 const { protect } = require("../middleware/authMiddleware");
 const { isAdmin } = require("../middleware/roleMiddleware");
+
+// List media files in the shared uploads directory (including WinSCP-uploaded files)
+router.get("/list", protect, isAdmin, listUploads);
 
 // Upload single image (field name: 'image')
 router.post("/", protect, isAdmin, upload.single("image"), uploadSingle);

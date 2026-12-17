@@ -1,7 +1,13 @@
 /**
  * Upload Controller
- * Handles single and multiple image file uploads
+ * Handles single/multiple media uploads and listing files in the shared uploads folder
  */
+const fs = require("fs");
+const path = require("path");
+const { getUploadDir } = require("../config/env");
+
+const MEDIA_EXTENSIONS = new Set([".jpeg", ".jpg", ".png", ".webp", ".gif", ".mp4", ".webm", ".mov", ".m4v"]);
+const VIDEO_EXTENSIONS = new Set([".mp4", ".webm", ".mov", ".m4v"]);
 
 // Upload Single File
 const uploadSingle = (req, res) => {
@@ -70,7 +76,73 @@ const uploadMultiple = (req, res) => {
     }
 };
 
+// List existing media files from shared uploads directory (e.g. uploaded via WinSCP)
+const listUploads = (req, res) => {
+    try {
+        const uploadDir = getUploadDir();
+        if (!fs.existsSync(uploadDir)) {
+            return res.status(200).json({
+                success: true,
+                upload_dir: uploadDir,
+                count: 0,
+                folders: [],
+                data: [],
+            });
+        }
+
+        const requestedFolder = String(req.query.folder || "").trim().replace(/^\/+|\/+$/g, "");
+        const files = [];
+        const folderSet = new Set();
+
+        const walk = (dirPath, relDir = "") => {
+            const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+            for (const entry of entries) {
+                if (entry.name.startsWith(".")) continue;
+                const fullPath = path.join(dirPath, entry.name);
+                const nextRel = relDir ? `${relDir}/${entry.name}` : entry.name;
+                if (entry.isDirectory()) {
+                    folderSet.add(nextRel);
+                    walk(fullPath, nextRel);
+                } else if (entry.isFile()) {
+                    const ext = path.extname(entry.name).toLowerCase();
+                    if (!MEDIA_EXTENSIONS.has(ext)) continue;
+                    const folderName = relDir || "root";
+                    if (requestedFolder && folderName !== requestedFolder) continue;
+                    const stats = fs.statSync(fullPath);
+                    files.push({
+                        name: entry.name,
+                        folder: folderName,
+                        url: `/uploads/${nextRel.split(path.sep).join("/")}`,
+                        is_video: VIDEO_EXTENSIONS.has(ext),
+                        size: stats.size,
+                        modified_at: stats.mtime.toISOString(),
+                    });
+                }
+            }
+        };
+
+        walk(uploadDir);
+        files.sort((a, b) => new Date(b.modified_at).getTime() - new Date(a.modified_at).getTime());
+
+        return res.status(200).json({
+            success: true,
+            upload_dir: uploadDir,
+            count: files.length,
+            folders: Array.from(folderSet).sort(),
+            data: files,
+        });
+    } catch (error) {
+        console.error("List uploads error:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to list uploaded files",
+            error: error.message,
+        });
+    }
+};
+
 module.exports = {
     uploadSingle,
     uploadMultiple,
+    listUploads,
 };

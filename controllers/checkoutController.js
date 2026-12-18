@@ -24,8 +24,8 @@ function sanitizeCheckoutConfig(configRecord) {
     checkout_title: raw.checkout_title,
     currency_code: raw.currency_code,
     currency_symbol: raw.currency_symbol,
-    free_shipping_threshold: Number(raw.free_shipping_threshold || 0),
-    standard_shipping_fee: Number(raw.standard_shipping_fee || 0),
+    free_shipping_threshold: 0,
+    standard_shipping_fee: 0,
     payment_methods: Array.isArray(raw.payment_methods)
       ? raw.payment_methods.filter(
           (m) =>
@@ -430,10 +430,8 @@ const createRazorpayOrder = async (req, res) => {
         ["config_id", "ASC"],
       ],
     });
-    const freeThreshold = checkoutCfg ? Number(checkoutCfg.free_shipping_threshold || 0) : 0;
-    const standardFee = checkoutCfg ? Number(checkoutCfg.standard_shipping_fee || 0) : 0;
-    const shippingCharge = checkoutCfg ? (subtotal >= freeThreshold ? 0 : standardFee) : 0;
-    const totalAmount = Math.max(0, subtotal + shippingCharge - resolvedDiscount);
+    const shippingCharge = 0;
+    const totalAmount = Math.max(0, subtotal - resolvedDiscount);
     const amountPaise = Math.round(totalAmount * 100);
     console.log(`[Checkout Debug][${reqId}] Step 5: Calculated Totals`, {
       subtotal,

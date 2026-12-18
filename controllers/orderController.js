@@ -310,12 +310,7 @@ const placeOrderRecord = async ({
             transaction,
         });
 
-        const freeShippingThreshold = checkoutCfg ? Number(checkoutCfg.free_shipping_threshold || 0) : 0;
-        const standardShippingFee = checkoutCfg ? Number(checkoutCfg.standard_shipping_fee || 0) : 0;
-        const computedShipping =
-            checkoutCfg
-                ? (subtotal >= freeShippingThreshold ? 0 : standardShippingFee)
-                : Number(shipping_charge || 0);
+        const computedShipping = 0;
 
         const activePaymentLabels = Array.isArray(checkoutCfg?.payment_methods)
             ? checkoutCfg.payment_methods

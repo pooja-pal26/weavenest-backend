@@ -28,12 +28,12 @@ const CheckoutConfig = sequelize.define(
     free_shipping_threshold: {
       type: DataTypes.DECIMAL(10, 2),
       allowNull: false,
-      defaultValue: 1999,
+      defaultValue: 0,
     },
     standard_shipping_fee: {
       type: DataTypes.DECIMAL(10, 2),
       allowNull: false,
-      defaultValue: 120,
+      defaultValue: 0,
     },
     payment_methods: {
       type: DataTypes.JSONB,

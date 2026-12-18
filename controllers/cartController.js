@@ -18,8 +18,8 @@ async function getLiveShippingRules(transaction) {
     transaction,
   });
   return {
-    freeShippingThreshold: cfg ? Number(cfg.free_shipping_threshold || 0) : 0,
-    standardShippingFee: cfg ? Number(cfg.standard_shipping_fee || 0) : 0,
+    freeShippingThreshold: 0,
+    standardShippingFee: 0,
   };
 }
 
@@ -206,15 +206,9 @@ async function buildCartSnapshot(owner, transaction) {
   const roundedMrp = Number(totalMrp.toFixed(2));
   const roundedSubtotal = Number(subtotal.toFixed(2));
   const totalDiscount = Math.max(0, Number((roundedMrp - roundedSubtotal).toFixed(2)));
-  const shipping =
-    formattedItems.length === 0 || roundedSubtotal >= freeShippingThreshold
-      ? 0
-      : standardShippingFee;
-  const total = Number((roundedSubtotal + shipping).toFixed(2));
-  const freeShippingRemaining = Math.max(
-    0,
-    Number((freeShippingThreshold - roundedSubtotal).toFixed(2))
-  );
+  const shipping = 0;
+  const total = roundedSubtotal;
+  const freeShippingRemaining = 0;
 
   return {
     cart_id: owner.cartId,

@@ -75,8 +75,8 @@ const runMigration = async () => {
         checkout_title: "Checkout",
         currency_code: "INR",
         currency_symbol: "₹",
-        free_shipping_threshold: 1999,
-        standard_shipping_fee: 120,
+        free_shipping_threshold: 0,
+        standard_shipping_fee: 0,
         secure_payment_note: "100% Secure Encrypted Payments",
         payment_methods: [
           { id: "upi", code: "UPI", label: "UPI / QR", description: "Pay via any UPI app", is_active: true },

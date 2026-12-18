@@ -557,6 +557,9 @@ async function fetchAndEnsureCapturedRazorpayPayment({
   });
 
   if (!getRes || !getRes.ok) {
+    if (getRes) {
+      console.warn("Razorpay payment fetch non-OK status:", getRes.status);
+    }
     return fallback;
   }
 
@@ -598,6 +601,8 @@ async function fetchAndEnsureCapturedRazorpayPayment({
       if (capturedJson && capturedJson.id) {
         rzpPayment = capturedJson;
       }
+    } else if (capRes) {
+      console.warn("Razorpay payment capture non-OK status:", capRes.status);
     }
   }
 
@@ -744,9 +749,10 @@ const verifyRazorpayPaymentAndPlaceOrder = async (req, res) => {
       tracking_note: `Payment verified via Razorpay${methodText} (ID: ${razorpay_payment_id}${rrnText}).`,
     });
 
-    console.log(`[Checkout Debug][${verifyId}] Step 5: Order Placed`, {
-      order_id: completedOrder?.order_id,
-      order_number: completedOrder?.order_number,
+    console.log("[Checkout Debug] Failed payment recorded", {
+      payment_id: saved.payment_id,
+      razorpay_order_id: saved.razorpay_order_id,
+      status: saved.status,
     });
 
     return res.status(201).json({
@@ -797,9 +803,10 @@ const recordRazorpayPaymentFailure = async (req, res) => {
       gateway_response: gateway_response || null,
     });
 
-    console.log(`[Checkout Debug][${verifyId}] Step 5: Order Placed`, {
-      order_id: completedOrder?.order_id,
-      order_number: completedOrder?.order_number,
+    console.log("[Checkout Debug] Failed payment recorded", {
+      payment_id: saved.payment_id,
+      razorpay_order_id: saved.razorpay_order_id,
+      status: saved.status,
     });
 
     return res.status(201).json({

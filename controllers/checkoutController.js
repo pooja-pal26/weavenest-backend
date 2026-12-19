@@ -747,12 +747,6 @@ const verifyRazorpayPaymentAndPlaceOrder = async (req, res) => {
       tracking_note: `Payment verified via Razorpay${methodText} (ID: ${razorpay_payment_id}${rrnText}).`,
     });
 
-    console.log("[Checkout Debug] Failed payment recorded", {
-      payment_id: saved.payment_id,
-      razorpay_order_id: saved.razorpay_order_id,
-      status: saved.status,
-    });
-
     return res.status(201).json({
       success: true,
       message: "Payment verified and order placed successfully",

@@ -1,6 +1,12 @@
 const { Op } = require("sequelize");
 const { getRazorpayCredentials } = require("../config/env");
 const {
+    sendOrderConfirmationEmail,
+    sendOrderStatusUpdateEmail,
+    sendAdminOrderPaymentEmail,
+    sendAdminLowStockAlertEmail,
+} = require("../services/emailService");
+const {
     sequelize,
     Order,
     OrderItem,
@@ -266,6 +272,8 @@ const placeOrderRecord = async ({
 
         let subtotal = 0;
         const orderItemsToCreate = [];
+        const lowStockProducts = [];
+        const lowStockThreshold = Number(process.env.LOW_STOCK_THRESHOLD || 3);
 
         for (const item of items) {
             const product = await Product.findByPk(item.product_id, { transaction });
@@ -298,10 +306,19 @@ const placeOrderRecord = async ({
                 total_price: itemTotal,
             });
 
+            const remainingStock = product.stock_quantity - itemQty;
             await product.update(
-                { stock_quantity: product.stock_quantity - itemQty },
+                { stock_quantity: remainingStock },
                 { transaction }
             );
+            if (remainingStock <= lowStockThreshold) {
+                lowStockProducts.push({
+                    product_id: product.product_id,
+                    product_name: product.product_name,
+                    sku: product.sku,
+                    stock_quantity: remainingStock,
+                });
+            }
         }
 
         const checkoutCfg = await CheckoutConfig.findOne({
@@ -406,7 +423,7 @@ const placeOrderRecord = async ({
 
         const orderUser = user_id
             ? await User.findByPk(user_id, {
-                  attributes: ["email", "phone"],
+                  attributes: ["full_name", "email", "phone"],
                   transaction,
               })
             : null;
@@ -502,7 +519,30 @@ const placeOrderRecord = async ({
         }
 
         await transaction.commit();
-        return await Order.findByPk(newOrder.order_id, { include: orderIncludes });
+        const fullOrder = await Order.findByPk(newOrder.order_id, { include: orderIncludes });
+
+        if (orderUser?.email) {
+            sendOrderConfirmationEmail({
+                to: orderUser.email,
+                name: orderUser.full_name,
+                order: fullOrder,
+            }).catch(() => {});
+        }
+        sendAdminOrderPaymentEmail({
+            eventType: "new_order",
+            order: fullOrder,
+            user: orderUser,
+            payment: {
+                amount: fullOrder?.total_amount,
+                razorpay_payment_id,
+                razorpay_order_id,
+            },
+        }).catch(() => {});
+        if (lowStockProducts.length > 0) {
+            sendAdminLowStockAlertEmail({ products: lowStockProducts }).catch(() => {});
+        }
+
+        return fullOrder;
     } catch (error) {
         if (!transaction.finished) {
             await transaction.rollback();
@@ -555,6 +595,24 @@ const updateOrderStatus = async (req, res) => {
             current_location: checkpoint.location,
             tracking_history: [...existingHistory, checkpoint],
         });
+
+        if (["processing", "shipped", "delivered", "cancelled"].includes(order_status)) {
+            User.findByPk(order.user_id, { attributes: ["email", "full_name"] })
+                .then((u) => {
+                    if (u?.email) {
+                        return sendOrderStatusUpdateEmail({
+                            to: u.email,
+                            name: u.full_name,
+                            orderNumber: order.order_number,
+                            status: order_status,
+                            location: checkpoint.location,
+                            note: checkpoint.note,
+                        });
+                    }
+                    return null;
+                })
+                .catch(() => {});
+        }
 
         return res.status(200).json({ success: true, message: "Order status updated successfully", data: order });
     } catch (error) {

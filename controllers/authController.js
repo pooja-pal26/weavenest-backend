@@ -12,12 +12,12 @@ try {
     jwtLib = null;
 }
 
-let nodemailerLib;
-try {
-    nodemailerLib = require("nodemailer");
-} catch (e) {
-    nodemailerLib = null;
-}
+const {
+    sendVerificationOtpEmail,
+    sendPasswordResetOtpEmail,
+    sendWelcomeEmail,
+    sendAdminNewCustomerEmail,
+} = require("../services/emailService");
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const VERIFICATION_TTL_MS = 15 * 60 * 1000;
@@ -67,43 +67,7 @@ function generateVerificationCode() {
 }
 
 async function sendVerificationEmail(toEmail, fullName, code) {
-    const smtpHost = process.env.SMTP_HOST;
-    const smtpUser = process.env.SMTP_USER;
-    const smtpPass = process.env.SMTP_PASS;
-    const smtpPort = Number(process.env.SMTP_PORT || 587);
-
-    if (nodemailerLib && smtpHost && smtpUser && smtpPass) {
-        try {
-            const transporter = nodemailerLib.createTransport({
-                host: smtpHost,
-                port: smtpPort,
-                secure: smtpPort === 465,
-                auth: { user: smtpUser, pass: smtpPass },
-            });
-            await transporter.sendMail({
-                from: process.env.SMTP_FROM || `"The WeaveNest" <${smtpUser}>`,
-                to: toEmail,
-                subject: "Verify your WeaveNest email address",
-                html: `<div style="font-family:sans-serif;max-width:480px;margin:auto;padding:24px;border:1px solid #e4d6c4;background:#fdf5e9;color:#3a1c10;">
-                    <h2 style="margin-top:0;">Verify Your Email</h2>
-                    <p>Namaste ${fullName || "Guest"},</p>
-                    <p>Use the verification code below to verify your WeaveNest account email:</p>
-                    <p style="font-size:28px;font-weight:700;letter-spacing:6px;margin:16px 0;">${code}</p>
-                    <p style="font-size:13px;color:#553526;">This code expires in 15 minutes.</p>
-                </div>`,
-            });
-            return { deliveredVia: "smtp" };
-        } catch (err) {
-            console.warn("SMTP delivery failed, falling back to log:", err.message);
-        }
-    }
-
-    if (!isProduction) {
-        console.log(`[Email Verification] Code for ${toEmail}: ${code}`);
-    } else {
-        console.warn("[Email Verification] SMTP is not configured in production; verification email not delivered.");
-    }
-    return { deliveredVia: "dev_log" };
+    return sendVerificationOtpEmail({ to: toEmail, name: fullName, code });
 }
 
 function extractGuestSessionId(req) {
@@ -224,6 +188,9 @@ const register = async (req, res) => {
         });
 
         await attachGuestCartItemsToUser(req, newUser.user_id);
+
+        sendWelcomeEmail({ to: newUser.email, name: newUser.full_name }).catch(() => {});
+        sendAdminNewCustomerEmail({ user: newUser }).catch(() => {});
 
         const token = generateToken(newUser);
 
@@ -563,7 +530,11 @@ const forgotPassword = async (req, res) => {
             email_verification_expires: resetExpires,
         });
 
-        const delivery = await sendVerificationEmail(cleanEmail, user.full_name, resetCode);
+        const delivery = await sendPasswordResetOtpEmail({
+            to: cleanEmail,
+            name: user.full_name,
+            code: resetCode,
+        });
 
         return res.status(200).json({
             success: true,

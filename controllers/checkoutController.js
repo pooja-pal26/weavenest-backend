@@ -15,6 +15,11 @@ const { buildCartSnapshot, resolveCartOwner } = require("./cartController");
 const { placeOrderRecord } = require("./orderController");
 const { validateAndComputeCoupon } = require("../utils/couponHelper");
 const { getRazorpayCredentials } = require("../config/env");
+const {
+  sendPaymentSuccessEmail,
+  sendPaymentFailureEmail,
+  sendAdminOrderPaymentEmail,
+} = require("../services/emailService");
 
 function sanitizeCheckoutConfig(configRecord) {
   if (!configRecord) return null;
@@ -747,6 +752,32 @@ const verifyRazorpayPaymentAndPlaceOrder = async (req, res) => {
       tracking_note: `Payment verified via Razorpay${methodText} (ID: ${razorpay_payment_id}${rrnText}).`,
     });
 
+    User.findByPk(completedOrder?.user_id, { attributes: ["email", "full_name"] })
+      .then((u) => {
+        const toEmail = u?.email || paymentMeta?.payer_email || null;
+        if (toEmail) {
+          sendPaymentSuccessEmail({
+            to: toEmail,
+            name: u?.full_name || "Customer",
+            orderNumber: completedOrder?.order_number,
+            amount: completedOrder?.total_amount,
+            paymentId: razorpay_payment_id,
+            method: paymentMeta?.gateway_method || "Razorpay",
+          }).catch(() => {});
+        }
+        sendAdminOrderPaymentEmail({
+          eventType: "payment_success",
+          order: completedOrder,
+          user: u || { email: paymentMeta?.payer_email || "" },
+          payment: {
+            amount: completedOrder?.total_amount,
+            razorpay_payment_id,
+            razorpay_order_id,
+          },
+        }).catch(() => {});
+      })
+      .catch(() => {});
+
     return res.status(201).json({
       success: true,
       message: "Payment verified and order placed successfully",
@@ -800,6 +831,33 @@ const recordRazorpayPaymentFailure = async (req, res) => {
       razorpay_order_id: saved.razorpay_order_id,
       status: saved.status,
     });
+
+    (resolvedUserId
+      ? User.findByPk(resolvedUserId, { attributes: ["email", "full_name"] })
+      : Promise.resolve(null)
+    )
+      .then((u) => {
+        if (u?.email) {
+          sendPaymentFailureEmail({
+            to: u.email,
+            name: u.full_name,
+            razorpayOrderId: razorpay_order_id,
+            amount,
+            reason: error_description,
+          }).catch(() => {});
+        }
+        sendAdminOrderPaymentEmail({
+          eventType: "payment_failed",
+          user: u,
+          payment: {
+            amount,
+            razorpay_order_id,
+            razorpay_payment_id,
+            error_description,
+          },
+        }).catch(() => {});
+      })
+      .catch(() => {});
 
     return res.status(201).json({
       success: true,

@@ -43,6 +43,7 @@ const occasionRoutes = require("./routes/occasionRoutes");
 const footerRoutes = require("./routes/footerRoutes");
 const siteConfigRoutes = require("./routes/siteConfigRoutes");
 const newsletterRoutes = require("./routes/newsletterRoutes");
+const contactRoutes = require("./routes/contactRoutes");
 const blogRoutes = require("./routes/blogRoutes");
 const uploadRoutes = require("./routes/uploadRoutes");
 
@@ -285,6 +286,7 @@ app.use("/api/occasions", occasionRoutes);
 app.use("/api/footer", footerRoutes);
 app.use("/api/site-config", siteConfigRoutes);
 app.use("/api/newsletter", newsletterRoutes);
+app.use("/api/contact", contactRoutes);
 app.use("/api/blogs", blogRoutes);
 app.use("/api/upload", uploadRoutes);
 

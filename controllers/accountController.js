@@ -682,6 +682,23 @@ const cancelAccountOrder = async (req, res) => {
     );
     await transaction.commit();
 
+    const { sendOrderStatusUpdateEmail } = require("../services/emailService");
+    User.findByPk(userId, { attributes: ["email", "full_name"] })
+      .then((u) => {
+        if (u?.email) {
+          return sendOrderStatusUpdateEmail({
+            to: u.email,
+            name: u.full_name,
+            orderNumber: order.order_number,
+            status: "cancelled",
+            location: "Cancelled by Customer",
+            note: cancelCheckpoint.note,
+          });
+        }
+        return null;
+      })
+      .catch(() => {});
+
     return res.status(200).json({
       success: true,
       message: "Order cancelled successfully",

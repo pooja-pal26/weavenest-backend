@@ -29,6 +29,11 @@ const Blog = require("./Blog");
 const CheckoutConfig = require("./CheckoutConfig");
 const SavedUpi = require("./SavedUpi");
 const SavedCard = require("./SavedCard");
+const Venue = require("./Venue");
+const Event = require("./Event");
+const EventMedia = require("./EventMedia");
+const Partner = require("./Partner");
+const SandookSlide = require("./SandookSlide");
 
 // ==========================================
 // Define Model Associations
@@ -117,6 +122,13 @@ Wishlist.belongsTo(Product, { foreignKey: "product_id", as: "product" });
 Product.hasMany(Review, { foreignKey: "product_id", as: "reviews" });
 Review.belongsTo(Product, { foreignKey: "product_id", as: "product" });
 
+// --- Events, Venues & Gallery Media Associations ---
+Venue.hasMany(Event, { foreignKey: "venue_id", as: "events", onDelete: "RESTRICT" });
+Event.belongsTo(Venue, { foreignKey: "venue_id", as: "venue" });
+
+Event.hasMany(EventMedia, { foreignKey: "event_id", as: "media", onDelete: "CASCADE" });
+EventMedia.belongsTo(Event, { foreignKey: "event_id", as: "event" });
+
 // Export all models and sequelize instance
 module.exports = {
   sequelize,
@@ -148,6 +160,11 @@ module.exports = {
   CheckoutConfig,
   SavedUpi,
   SavedCard,
+  Venue,
+  Event,
+  EventMedia,
+  Partner,
+  SandookSlide,
 };
 
 

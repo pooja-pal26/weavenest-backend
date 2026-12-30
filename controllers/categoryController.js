@@ -1,8 +1,27 @@
 const { Category, Product } = require("../model");
 
+let banarasiStolesEnsured = false;
+async function ensureBanarasiStolesCategory() {
+    if (banarasiStolesEnsured) return;
+    try {
+        await Category.findOrCreate({
+            where: { category_name: "Banarasi Stoles" },
+            defaults: {
+                category_name: "Banarasi Stoles",
+                description: "Handwoven Banarasi silk and zari stoles",
+                is_active: true,
+            },
+        });
+        banarasiStolesEnsured = true;
+    } catch (err) {
+        console.warn("ensureBanarasiStolesCategory warning:", err.message);
+    }
+}
+
 // GET - Fetch all categories (supports ?is_active=true/false)
 const getAllCategories = async (req, res) => {
     try {
+        await ensureBanarasiStolesCategory();
         const { is_active } = req.query;
         const whereClause = {};
 

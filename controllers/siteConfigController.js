@@ -43,75 +43,6 @@ const DEFAULT_FEATURED_CREATIONS = [
   },
 ];
 
-const DEFAULT_SHOP_BY_PRICE = [
-  {
-    id: "under-5k",
-    label: "Under ₹5k",
-    imageUrl: "/uploads/products/product-soft-cotton-saree.webp",
-    filter: {
-      category: "All",
-      price: "0-5000",
-      title: "Under ₹5,000",
-      subtitle: "Everyday weaves and thoughtful gifts",
-    },
-  },
-  {
-    id: "5k-10k",
-    label: "₹5k - ₹10k",
-    imageUrl: "/uploads/products/product-organza-ivory-saree.webp",
-    filter: {
-      category: "All",
-      price: "5000-10000",
-      title: "₹5,000 – ₹10,000",
-      subtitle: "Effortless festive and occasion silhouettes",
-    },
-  },
-  {
-    id: "10k-20k",
-    label: "₹10k - ₹20k",
-    imageUrl: "/uploads/products/product-cotton-pink-saree.webp",
-    filter: {
-      category: "All",
-      price: "10000-20000",
-      title: "₹10,000 – ₹20,000",
-      subtitle: "Handwoven zari and silk ensembles",
-    },
-  },
-  {
-    id: "20k-30k",
-    label: "₹20k - ₹30k",
-    imageUrl: "/uploads/products/product-maroon-floral-banarasi.webp",
-    filter: {
-      category: "All",
-      price: "20000-30000",
-      title: "₹20,000 – ₹30,000",
-      subtitle: "Signature bridal and celebration drapes",
-    },
-  },
-  {
-    id: "30k-50k",
-    label: "₹30k - ₹50k",
-    imageUrl: "/uploads/products/product-royal-blue-banarasi-saree.webp",
-    filter: {
-      category: "All",
-      price: "30000-50000",
-      title: "₹30,000 – ₹50,000",
-      subtitle: "Heirloom Banarasi & Kanjivaram weaves",
-    },
-  },
-  {
-    id: "50k-1l",
-    label: "₹50k - 1L",
-    imageUrl: "/uploads/products/product-red-gold-rangkat-banarasi.webp",
-    filter: {
-      category: "All",
-      price: "50000-100000",
-      title: "₹50,000 – ₹1,00,000",
-      subtitle: "Collector-grade bridal masterworks",
-    },
-  },
-];
-
 const DEFAULT_TESTIMONIALS = [
   {
     id: "t-1",
@@ -152,7 +83,6 @@ async function ensureShowcaseColumns() {
     await sequelize.query(`
       ALTER TABLE site_configs
       ADD COLUMN IF NOT EXISTS "featuredCreations" JSONB NOT NULL DEFAULT '[]'::jsonb,
-      ADD COLUMN IF NOT EXISTS "shopByPrice" JSONB NOT NULL DEFAULT '[]'::jsonb,
       ADD COLUMN IF NOT EXISTS "testimonials" JSONB NOT NULL DEFAULT '[]'::jsonb;
     `);
     showcaseColumnsEnsured = true;
@@ -161,19 +91,65 @@ async function ensureShowcaseColumns() {
   }
 }
 
+function ensureBanarasiStolesNav(navDropdowns) {
+  if (!Array.isArray(navDropdowns)) return [];
+  return navDropdowns.map((dropdown) => {
+    if (!dropdown) return dropdown;
+    const isOther =
+      dropdown.key === "Suits & Sets" || /other\s*collections/i.test(dropdown.label || "");
+    if (!isOther || !Array.isArray(dropdown.items)) return dropdown;
+    return {
+      ...dropdown,
+      items: dropdown.items.map((item) => {
+        if (!item || item.label !== "Apparels" || !Array.isArray(item.children)) return item;
+        const hasStoles = item.children.some(
+          (c) => String(c?.label || "").toLowerCase() === "banarasi stoles"
+        );
+        if (hasStoles) return item;
+        const nextChildren = [];
+        let inserted = false;
+        for (const child of item.children) {
+          nextChildren.push(child);
+          if (!inserted && /anarkali/i.test(String(child?.label || ""))) {
+            nextChildren.push({
+              label: "Banarasi Stoles",
+              filter: {
+                category: "Banarasi Stoles",
+                title: "Banarasi Stoles",
+                subtitle: "Handwoven Banarasi silk & zari stoles",
+              },
+              tag: "Heritage",
+            });
+            inserted = true;
+          }
+        }
+        if (!inserted) {
+          nextChildren.push({
+            label: "Banarasi Stoles",
+            filter: {
+              category: "Banarasi Stoles",
+              title: "Banarasi Stoles",
+              subtitle: "Handwoven Banarasi silk & zari stoles",
+            },
+            tag: "Heritage",
+          });
+        }
+        return { ...item, children: nextChildren };
+      }),
+    };
+  });
+}
+
 function hydrateShowcaseSections(record) {
   if (!record) return record;
   const raw = record.toJSON ? record.toJSON() : { ...record };
   return {
     ...raw,
+    navDropdowns: ensureBanarasiStolesNav(raw.navDropdowns),
     featuredCreations:
       Array.isArray(raw.featuredCreations) && raw.featuredCreations.length > 0
         ? raw.featuredCreations
         : DEFAULT_FEATURED_CREATIONS,
-    shopByPrice:
-      Array.isArray(raw.shopByPrice) && raw.shopByPrice.length > 0
-        ? raw.shopByPrice
-        : DEFAULT_SHOP_BY_PRICE,
     testimonials:
       Array.isArray(raw.testimonials) && raw.testimonials.length > 0
         ? raw.testimonials
@@ -206,7 +182,6 @@ function buildSiteConfigPayload(body = {}, { isUpdate = false, existing = null }
     termsContent,
     contactInfo,
     featuredCreations,
-    shopByPrice,
     testimonials,
     isActive,
   } = body;
@@ -281,9 +256,6 @@ function buildSiteConfigPayload(body = {}, { isUpdate = false, existing = null }
       featuredCreations: Array.isArray(featuredCreations)
         ? featuredCreations
         : existing?.featuredCreations ?? DEFAULT_FEATURED_CREATIONS,
-      shopByPrice: Array.isArray(shopByPrice)
-        ? shopByPrice
-        : existing?.shopByPrice ?? DEFAULT_SHOP_BY_PRICE,
       testimonials: Array.isArray(testimonials)
         ? testimonials
         : existing?.testimonials ?? DEFAULT_TESTIMONIALS,

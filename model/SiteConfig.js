@@ -88,11 +88,6 @@ const SiteConfig = sequelize.define(
       allowNull: false,
       defaultValue: [],
     },
-    shopByPrice: {
-      type: DataTypes.JSONB,
-      allowNull: false,
-      defaultValue: [],
-    },
     testimonials: {
       type: DataTypes.JSONB,
       allowNull: false,
